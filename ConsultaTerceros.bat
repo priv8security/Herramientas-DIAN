@@ -16,7 +16,7 @@ if exist "%PS1%" (
     if /I "%~1"=="consola" (
         "%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%PS1%" -ModoConsola
     ) else (
-        "%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%PS1%" -ModoConsola
+        "%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%PS1%"
     )
     if errorlevel 1 exit /b 1
 )
