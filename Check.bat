@@ -21,7 +21,7 @@ echo.
 echo ===============================================
 echo  Herramientas DIAN - Check.bat
 echo  Comprueba Python y Git (instala con UAC si faltan),
-echo  librerias pip, .env y cache offline. El codigo: Install.bat antes.
+echo  librerias pip, .env y cache. Install.bat solo la 1.a vez (no se exige aqui).
 echo ===============================================
 echo.
 

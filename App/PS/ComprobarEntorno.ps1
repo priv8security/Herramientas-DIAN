@@ -151,6 +151,12 @@ foreach ($oRuta in $oArchivosClave) {
     $oNombre = Split-Path -Leaf $oRuta
     Reportar-Estado $oNombre (Test-Path -LiteralPath $oRuta)
 }
+$oRutaInstallBat = Join-Path $oRaiz "Install.bat"
+if (Test-Path -LiteralPath $oRutaInstallBat) {
+    Write-Host "[OK]   Install.bat (solo instalador inicial; no obligatorio después)" -ForegroundColor Green
+} else {
+    Write-Host "[INFO] Install.bat ausente — normal: se usa una vez para clonar y luego se elimina." -ForegroundColor DarkGray
+}
 
 Escribir-Titulo "2. Python (obligatorio)"
 Write-Host "Si no hay Python 3.10+, se descargará el instalador y Windows pedirá permiso (UAC) para instalarlo."
