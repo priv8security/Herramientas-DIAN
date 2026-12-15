@@ -39,7 +39,7 @@ La base `App\DB\TercerosDIAN.db` no viene del repo. Reinstalar conserva `.env` y
 
 En cada cliente:
 
-1. Al publicar con **`Publicar-Main.bat`** (o el flujo de desarrollo equivalente) se sube `CheckForUpdates.txt` con `UPDATE|vX.Y.Z` (versión automática).
+1. Al publicar con **`Publicar-Main.bat`** se sube `CheckForUpdates.txt` con solo la versión (`vX.Y.Z`; el parche sube automático).
 2. Al abrir **`ConsultaTerceros.bat`**, el programa hace `git fetch` y muestra **«Nueva versión disponible»**; el usuario elige si descarga desde GitHub.
 
 Se sincroniza el repo con git. **No se sustituye**:
@@ -92,7 +92,7 @@ En `.env`:
 
 ### Señal en el repo (`CheckForUpdates.txt`)
 
-El cliente hace **`git fetch`** y lee `CheckForUpdates.txt` del commit remoto (`git show FETCH_HEAD:CheckForUpdates.txt`). Solo si la señal es `UPDATE|v1.0.1` (u otra versión) y hay commits nuevos, sincroniza el proyecto:
+El cliente hace **`git fetch`** y lee `CheckForUpdates.txt` del commit remoto (`git show FETCH_HEAD:CheckForUpdates.txt`). Si la **versión publicada** difiere de la instalada (o hay commits nuevos), ofrece descargar:
 
 1. `git fetch --depth 1 origin <rama>`
 2. `git checkout -B <rama> FETCH_HEAD` y `git reset --hard <rama>`
@@ -101,17 +101,16 @@ Así se actualizan **todos** los archivos versionados del repo (README, `Reempla
 
 El repo incluye **`.env`**, **`App/DB/TercerosDIAN.db`** y rutas en **`App/PS/asegurar_*.cmd`** para que un `clone` o actualización por git traiga el proyecto completo. En cada PC solo se conserva localmente tu **`CheckForUpdates.txt`** (preferencia `SI` / versión instalada). En `.gitignore` quedan solo `__pycache__` y `App/PS/CacheInstaladores/`.
 
-- **`UPDATE|v*`** — hay versión publicada; si el commit local difiere del remoto, se sincroniza.
-- **`OK|v1.0.0`** — no se ofrece actualización por este canal.
+En **GitHub**, el archivo lleva una línea con la versión publicada, por ejemplo `v1.0.1` (sin `UPDATE|`). Si cambia esa línea, el cliente detecta nueva versión.
 
 Al publicar (desarrollador):
 
-1. Deja el mensaje de commit en `git-commit-msg.txt` (o déjalo vacío: se genera uno al publicar la señal).
-2. Ejecuta **`Publicar-Main.bat`**: incrementa el parche en `UPDATE|v*`, commit (incluye la señal), `git push` y restaura tu `CheckForUpdates.txt` local.
+1. Deja el mensaje de commit en `git-commit-msg.txt` (o déjalo vacío: se genera uno al publicar).
+2. Ejecuta **`Publicar-Main.bat`**: incrementa `vX.Y.Z` en `CheckForUpdates.txt`, commit, `git push` y restaura tu copia local (`SI` / versión instalada).
 
 ```powershell
-# O manualmente, sin Publicar-Main.bat:
-# CheckForUpdates.txt en el repo → UPDATE|v1.0.1
+# O manualmente:
+# CheckForUpdates.txt en el repo → v1.0.1
 git add -A
 git commit -m "Versión 1.0.1"
 git push origin main
@@ -126,7 +125,7 @@ SI
 v1.0.0
 ```
 
-- **`SI`** — instalar sin preguntar cuando git detecte `UPDATE|v*` en origin.
+- **`SI`** — instalar sin preguntar cuando la versión en origin sea distinta a la instalada.
 - Segunda línea — versión instalada en ese equipo (se actualiza sola tras descargar).
 
 ## Código Python por tema (`App/dian/`)

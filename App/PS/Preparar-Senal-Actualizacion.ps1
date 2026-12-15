@@ -1,4 +1,4 @@
-# Antes de publicar: respalda CheckForUpdates.txt local y escribe UPDATE|v* para GitHub.
+# Antes de publicar: respalda CheckForUpdates.txt local y escribe vX.Y.Z para GitHub.
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "_Rutas.ps1")
 $oRaiz = $script:DianRaiz
@@ -18,6 +18,9 @@ function Get-VersionDesdeTextoSenal {
         $oLinea = $oLinea.Trim()
         if (-not $oLinea -or $oLinea.StartsWith("#")) { continue }
         if ($oLinea -match '^(?:UPDATE|OK)\|v?(.+)$') {
+            return $Matches[1].Trim()
+        }
+        if ($oLinea -match '^v?(\d+(?:\.\d+)*)$') {
             return $Matches[1].Trim()
         }
     }
@@ -44,10 +47,10 @@ $oTextoRemoto = ""
 $oVersionBase = Get-VersionDesdeTextoSenal $oTextoRemoto
 if (-not $oVersionBase) { $oVersionBase = "1.0.0" }
 $oNueva = Bump-PatchVersion $oVersionBase
-$oSenal = "UPDATE|v$oNueva"
+$oSenal = "v$oNueva"
 Set-Content -LiteralPath $oArchivo -Value $oSenal -Encoding UTF8
 $oMsg = Join-Path $oRaiz "git-commit-msg.txt"
 if (-not (Test-Path -LiteralPath $oMsg)) {
-    Set-Content -LiteralPath $oMsg -Value "Publica senal de actualizacion: $oSenal" -Encoding UTF8
+    Set-Content -LiteralPath $oMsg -Value "Publica version $oSenal en CheckForUpdates.txt." -Encoding UTF8
 }
 Write-Output $oSenal

@@ -110,13 +110,46 @@ def LeerTextoArchivoEnGit(pGit, pRaiz, pRevision, pRutaEnRepo):
     return oTexto
 
 
-# Función para interpretar CheckForUpdates.txt: UPDATE|v* indica versión publicada
-def LeerSenalActualizacionRemota(pTexto):
+def _VersionDesdeLineaSimple(pLinea):
+    oLinea = (pLinea or "").strip()
+    if not oLinea:
+        return None
+    if oLinea.lower().startswith("v"):
+        return _VersionSinPrefijo(oLinea)
+    if all(oCar.isdigit() or oCar == "." for oCar in oLinea):
+        return oLinea
+    return None
+
+
+def LeerVersionPublicadaRemota(pTexto):
+    """Versión publicada en GitHub: v1.0.1 (o legacy UPDATE|v1.0.1)."""
     oComando, oVersion = ParsearTextoClickOnce(pTexto)
     if oComando == oPrefijoComandoUpdate and oVersion:
-        return True, oVersion
+        return oVersion
     if oComando == oPrefijoComandoOk:
-        return False, oVersion
+        return None
+    for oLinea in (pTexto or "").splitlines():
+        oLinea = oLinea.strip()
+        if not oLinea or oLinea.startswith("#"):
+            continue
+        oMayus = oLinea.upper()
+        if oMayus == "SI" or oMayus.startswith("SI "):
+            continue
+        oCmd, oVer = ParsearLineaClickOnce(oLinea)
+        if oCmd == oPrefijoComandoUpdate and oVer:
+            return oVer
+        if oCmd == oPrefijoComandoOk:
+            continue
+        oDesdeLinea = _VersionDesdeLineaSimple(oLinea)
+        if oDesdeLinea:
+            return oDesdeLinea
+    return None
+
+
+def LeerSenalActualizacionRemota(pTexto):
+    oVersion = LeerVersionPublicadaRemota(pTexto)
+    if oVersion:
+        return True, oVersion
     return False, None
 
 # Función para la ruta del archivo local CheckForUpdates.txt
@@ -577,15 +610,9 @@ def InformarResultadoActualizacion(pResultado):
         print("Git no está disponible. Ejecuta Check.bat para instalarlo.", file=sys.stderr)
         return
     if oMotivo == "sin_senal_update":
-        if pResultado.get("version"):
-            print(
-                f"En origin, {oNombreArchivoActualizaciones} no pide actualizar "
-                f"(sin UPDATE|v*). Versión indicada: v{pResultado.get('version')}."
-            )
-        else:
-            print(
-                f"En origin, {oNombreArchivoActualizaciones} no tiene señal UPDATE|v*.",
-            )
+        print(
+            f"En origin, {oNombreArchivoActualizaciones} no trae una versión publicada (ej. v1.0.1).",
+        )
         return
     if oMotivo == "cancelado":
         print("Actualización cancelada.")
