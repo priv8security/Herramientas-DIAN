@@ -99,7 +99,7 @@ El cliente hace **`git fetch`** y lee `CheckForUpdates.txt` del commit remoto (`
 
 Así se actualizan **todos** los archivos versionados del repo (README, `ReemplazarCaracteresEspeciales.txt`, etc.).
 
-Los archivos ignorados por `.gitignore` en el repo (logs, base SQLite, `.env` local, cachés) **no** se sobrescriben en el equipo del usuario.
+El repo incluye **`.env`**, **`App/DB/TercerosDIAN.db`** y rutas en **`App/PS/asegurar_*.cmd`** para que un `clone` o actualización por git traiga el proyecto completo. En cada PC solo se conserva localmente tu **`CheckForUpdates.txt`** (preferencia `SI` / versión instalada). En `.gitignore` quedan solo `__pycache__` y `App/PS/CacheInstaladores/`.
 
 - **`UPDATE|v*`** — hay versión publicada; si el commit local difiere del remoto, se sincroniza.
 - **`OK|v1.0.0`** — no se ofrece actualización por este canal.
@@ -129,15 +129,14 @@ v1.0.0
 
 Este repositorio es **autónomo** (no comparte código con otros proyectos de `htdocs`).
 
-| Generado al usar / instalar | Dónde |
-|-----------------------------|--------|
-| Logs | `Log/*.log` |
-| Respaldos Excel | `BK/` |
-| Base SQLite | `App/DB/TercerosDIAN.db` |
-| Rutas Python/Git | `App/PS/asegurar_entorno.cmd`, `App/PS/asegurar_git.cmd` |
-| Caché offline | `App/PS/CacheInstaladores/` |
-
-Los patrones en `.gitignore` evitan subir basura accidental a Git.
+| Generado al usar / instalar | Dónde | En git |
+|-----------------------------|--------|--------|
+| Logs | `Log/*.log` | Sí (si existen) |
+| Respaldos Excel | `BK/` | Sí (si existen) |
+| Base SQLite | `App/DB/TercerosDIAN.db` | Sí |
+| Rutas Python/Git | `App/PS/asegurar_entorno.cmd`, `App/PS/asegurar_git.cmd` | Sí |
+| Caché offline | `App/PS/CacheInstaladores/` | No (`.gitignore`) |
+| Bytecode Python | `App/__pycache__/` | No (`.gitignore`) |
 
 ## Aviso
 

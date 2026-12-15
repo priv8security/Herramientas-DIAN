@@ -9,8 +9,6 @@ oClaveRepoUrl = "DIAN_GIT_REPO_URL"
 oClaveGitBranch = "DIAN_GIT_BRANCH"
 oNombreCmdGit = "asegurar_git.cmd"
 oRutasPreservarEnCliente = (
-    "App/DB/TercerosDIAN.db",
-    ".env",
     "CheckForUpdates.txt",
 )
 
@@ -296,7 +294,7 @@ def AsegurarRemoteGit(pGit, pRaiz, pRepoUrl):
     return 0
 
 
-# Función para copiar a temporal los archivos que cada cliente debe conservar (DB, .env)
+# Función para copiar a temporal preferencias locales antes de git reset
 def RespaldarArchivosCliente(pRaiz):
     oRespaldos = {}
     for oRel in oRutasPreservarEnCliente:
@@ -361,7 +359,7 @@ def EjecutarFetchRemoto(pRaiz, pRepoUrl, pBranch, pGit):
     }
 
 
-# Función para alinear el árbol de trabajo con el remoto (respeta .env, DB y CheckForUpdates local)
+# Función para alinear el árbol de trabajo con el remoto (conserva CheckForUpdates.txt local)
 def SincronizarConGit(pRaiz, pRepoUrl, pBranch, pGit, pAplicarCambios):
     oFetchInfo = EjecutarFetchRemoto(pRaiz, pRepoUrl, pBranch, pGit)
     oFetch = oFetchInfo["commit"]
@@ -429,7 +427,7 @@ def InstalarDesdeGitRemoto(
 
     oMensaje = (
         f"Se descargará la versión actual del programa desde git (origin/{oBranch}).\n\n"
-        "Tu base de datos SQLite y tu .env local no se reemplazarán si ya existen.\n\n"
+        "Se descargará todo lo publicado en el repo (incluye .env y base SQLite del remoto).\n\n"
         "¿Continuar?"
     )
     if pForzarPregunta:
@@ -535,7 +533,7 @@ def VerificarYActualizarSiAplica(
         f"Git — CheckForUpdates.txt: UPDATE|v{oVersionPublicada or oVersion}\n"
         f"{oDetalleVersion}\n\n"
         f"Se sincronizará el proyecto con git (origin/{oBranch}).\n"
-        "Se actualizarán todos los archivos versionados; .env, base de datos y logs locales no se tocan.\n\n"
+        "Se actualizarán todos los archivos del repo; solo se conserva tu CheckForUpdates.txt local (SI / versión).\n\n"
         "¿Actualizar ahora?"
     )
     if pForzarPregunta:
