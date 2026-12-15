@@ -272,19 +272,27 @@ if (-not (Test-Path -LiteralPath $oEnv)) {
 }
 Escribir-Titulo "4. Sincronizar ruta en .env"
 if ($oPython -and (Test-Path -LiteralPath (Join-Path $oApp "ConsultaTerceros.py"))) {
-  $oCodigoSync = @"
-import importlib.util
-spec = importlib.util.spec_from_file_location('dian_ct', r'$(Join-Path $oApp 'ConsultaTerceros.py')')
-mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)
-print(mod.oDirectorioApp)
-"@
     try {
-        $oAppRuta = & $oPython -c $oCodigoSync 2>$null
-        if ((Obtener-CodigoSalidaNativo) -eq 0 -and $oAppRuta) {
-            Reportar-Estado "DIAN_CARPETA_APP" $true $oAppRuta.Trim()
+        $oAppReal = (Get-Item -LiteralPath (Join-Path $oApp "ConsultaTerceros.py")).Directory.FullName
+        $oCodigoSync = @"
+import sys
+from pathlib import Path
+sys.path.insert(0, r'$($oApp -replace "'", "''")')
+from dian.config_env import ConfigEnv
+o_app = Path(r'$($oAppReal -replace "'", "''")').resolve()
+ConfigEnv.actualizar_clave(Path(r'$($oRaiz -replace "'", "''")'), ConfigEnv.CLAVE_CARPETA_APP, o_app.as_posix())
+print(o_app.as_posix())
+"@
+        $oAppRuta = & $oPython -c $oCodigoSync 2>&1
+        $oCodSync = Obtener-CodigoSalidaNativo
+        if ($oCodSync -eq 0 -and $oAppRuta) {
+            $oLinea = ($oAppRuta | Where-Object { $_ -is [string] } | Select-Object -Last 1)
+            if (-not $oLinea) { $oLinea = "$oAppRuta".Trim() }
+            Reportar-Estado "DIAN_CARPETA_APP" $true $oLinea.Trim()
         } else {
-            Reportar-Estado "DIAN_CARPETA_APP" $false "No se pudo alinear .env con la carpeta App."
+            $oDetalle = ($oAppRuta | Out-String).Trim()
+            if (-not $oDetalle) { $oDetalle = "No se pudo alinear .env con la carpeta App." }
+            Reportar-Estado "DIAN_CARPETA_APP" $false $oDetalle
         }
     } catch {
         Reportar-Estado "DIAN_CARPETA_APP" $false $_.Exception.Message
@@ -327,7 +335,10 @@ try {
 try {
     if (-not (Test-Path -LiteralPath $oInstaladorGitCache)) {
         Write-Host "Descargando instalador de Git $oVersionGit ..."
-        Descargar-ArchivoHttp -Url $oUrlInstaladorGit -Destino $oInstaladorGitCache
+        $oTmpGit = Join-Path $env:TEMP $script:DianNombreInstaladorGit
+        Descargar-ArchivoHttp -Url $oUrlInstaladorGit -Destino $oTmpGit
+        Copy-Item -LiteralPath $oTmpGit -Destination $oInstaladorGitCache -Force
+        Remove-Item -LiteralPath $oTmpGit -Force -ErrorAction SilentlyContinue
     }
     $oTamGit = (Get-Item -LiteralPath $oInstaladorGitCache).Length
     Reportar-Estado "Instalador Git en caché" ($oTamGit -gt 5MB) $oInstaladorGitCache

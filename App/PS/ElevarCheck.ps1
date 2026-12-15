@@ -1,31 +1,46 @@
-﻿# Abre Check.bat elevado (UAC) en una ventana de consola visible; el check corre ahi con pause al final.
+﻿# Pide UAC y abre EjecutarCheckAdmin.ps1 en una ventana de consola nueva (visible).
 param(
-    [Parameter(Mandatory = $true)][string]$RutaCheckBat,
     [Parameter(Mandatory = $true)][string]$CarpetaRaiz
 )
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "UtilidadesNativas.ps1")
 
-$oBat = [System.IO.Path]::GetFullPath($RutaCheckBat)
 $oDir = [System.IO.Path]::GetFullPath($CarpetaRaiz)
+$oWrapper = Join-Path $PSScriptRoot "EjecutarCheckAdmin.ps1"
 
-if (-not (Test-Path -LiteralPath $oBat)) {
-    Write-Host "No se encuentra Check.bat: $oBat" -ForegroundColor Red
+if (-not (Test-Path -LiteralPath $oWrapper)) {
+    Write-Host "[ERROR] Falta EjecutarCheckAdmin.ps1 en App\PS" -ForegroundColor Red
     exit 1
 }
 
+if (Test-SesionAdministrador) {
+    & $oWrapper -CarpetaRaiz $oDir
+    exit $LASTEXITCODE
+}
+
 Write-Host ""
-Write-Host "Se necesitan permisos de administrador (UAC) para instalar Python/Git," -ForegroundColor Cyan
-Write-Host "registrar pywin32 y guardar caché en App\PS\CacheInstaladores." -ForegroundColor Cyan
-Write-Host "Acepte el aviso de Windows. Se abrira otra ventana con el proceso completo." -ForegroundColor Cyan
+Write-Host "Se necesita permiso de administrador (UAC) para Python, Git, pywin32 y caché." -ForegroundColor Cyan
+Write-Host "Acepte UAC: se abrira una ventana con todo el proceso de Check." -ForegroundColor Cyan
 Write-Host ""
+
+$oPs = Ruta-PowerShellWindows
+$oArgs = @(
+    "-NoProfile",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    $oWrapper,
+    "-CarpetaRaiz",
+    $oDir
+)
 
 $oProc = $null
 try {
-    $oProc = Start-Process -FilePath $oBat -ArgumentList @("_run") -WorkingDirectory $oDir -Verb RunAs -Wait -PassThru -ErrorAction Stop
+    $oProc = Start-Process -FilePath $oPs -ArgumentList $oArgs -WorkingDirectory $oDir -Verb RunAs -Wait -PassThru -ErrorAction Stop
 } catch {
-    Write-Host "[ERROR] UAC cancelado o denegado. Ejecute Check.bat de nuevo y acepte el permiso." -ForegroundColor Red
+    Write-Host "[ERROR] UAC cancelado. Vuelva a ejecutar Check.bat y acepte el permiso." -ForegroundColor Red
+    Read-Host "Pulse Enter para cerrar"
     exit 1
 }
 
