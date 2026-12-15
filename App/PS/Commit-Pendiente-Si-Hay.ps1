@@ -1,5 +1,5 @@
 ﻿# Si existe git-commit-msg.txt en la raíz del repo, hace add (sin .env local) y commit.
-# Lo invoca Publicar-Main.bat y, opcionalmente, .githooks/pre-push antes de push.
+# Lo invoca Publicar-Main.bat antes de push.
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "_Rutas.ps1")
 $oRaiz = $script:DianRaiz
