@@ -56,6 +56,7 @@ oRutaScriptPy = _oRutaModulo
 oArchivoNits = oDirectorio / "NITConsulta.txt"
 oArchivoNitsErrores = oDirectorio / "NitErrores.txt"
 oTextoPlaceholderNits = "Un NIT por línea (solo dígitos)."
+oTextoPlaceholderLog = "Aquí aparecerá el registro del proceso (instalación, consultas, avisos)."
 oArchivoReemplazarCaracteres = oDirectorio / "ReemplazarCaracteresEspeciales.txt"
 oRutaDb = oDirectorioDb / "TercerosDIAN.db"
 _oCacheReemplazosCaracteres = None
@@ -1123,23 +1124,6 @@ def CrearIconosBotonesGui(pVentana):
                 ]
             ),
         ),
-        "recargar": (
-            (88, 88, 88),
-            _PixelesDesdePatron(
-                [
-                    "....XXXXXX......",
-                    "...XX....XX.....",
-                    "..XX......XX....",
-                    "..XX......XX....",
-                    "...XX....XX.....",
-                    "....XXXXXX......",
-                    "......XX........",
-                    "......XX........",
-                    "......XX........",
-                    "....XXXXXX......",
-                ]
-            ),
-        ),
         "borrar": (
             (183, 45, 45),
             _PixelesDesdePatron(
@@ -1300,10 +1284,25 @@ def MostrarMenuGui():
 
     oLog = scrolledtext.ScrolledText(oMarco, height=11, wrap=tk.WORD, font=("Consolas", 10))
     oLog.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
-    oLog.configure(state=tk.DISABLED)
+    oColorTextoLog = "#000000"
+    oColorPlaceholderLog = "#888888"
+    oMostrandoPlaceholderLog = False
+
+    def MostrarPlaceholderLog():
+        nonlocal oMostrandoPlaceholderLog
+        oLog.configure(state=tk.NORMAL)
+        oLog.delete("1.0", tk.END)
+        oLog.insert(tk.END, oTextoPlaceholderLog)
+        oLog.configure(fg=oColorPlaceholderLog, state=tk.DISABLED)
+        oMostrandoPlaceholderLog = True
 
     def AnexarLog(pTexto):
+        nonlocal oMostrandoPlaceholderLog
         oLog.configure(state=tk.NORMAL)
+        if oMostrandoPlaceholderLog:
+            oLog.delete("1.0", tk.END)
+            oLog.configure(fg=oColorTextoLog)
+            oMostrandoPlaceholderLog = False
         oLog.insert(tk.END, LimpiarAnsi(pTexto))
         if pTexto and not pTexto.endswith("\n"):
             oLog.insert(tk.END, "\n")
@@ -1311,10 +1310,10 @@ def MostrarMenuGui():
         oLog.configure(state=tk.DISABLED)
 
     def LimpiarRegistro():
-        oLog.configure(state=tk.NORMAL)
-        oLog.delete("1.0", tk.END)
-        oLog.configure(state=tk.DISABLED)
+        MostrarPlaceholderLog()
         oEstado.configure(text="Registro limpiado.")
+
+    MostrarPlaceholderLog()
 
     oBotonLimpiarLog.configure(command=LimpiarRegistro)
 
@@ -1323,7 +1322,6 @@ def MostrarMenuGui():
         oBotonInstalar.configure(state=oEstadoBoton)
         oBotonMasiva.configure(state=oEstadoBoton)
         oBotonReconsultarDb.configure(state=oEstadoBoton)
-        oBotonRecargar.configure(state=oEstadoBoton)
         oBotonBorrar.configure(state=oEstadoBoton)
 
     def EjecutarTareaEnFondo(pTitulo, pMensajeInicial, pFuncion, pArgs, pAlFinalizar):
@@ -1499,13 +1497,9 @@ def MostrarMenuGui():
             oTerminarReconsulta,
         )
 
-    def AccionRecargarArchivo():
-        CargarCuadroNitsDesdeArchivo()
-        AnexarLog(f"Texto cargado desde {oArchivoNits}")
-
     def AccionBorrarArchivo():
         if not messagebox.askyesno(
-            "Borrar contenido",
+            "Borrar NITs",
             f"¿Vaciar el cuadro de NIT y el archivo {oArchivoNits.name}?",
         ):
             return
@@ -1576,40 +1570,42 @@ def MostrarMenuGui():
 
     oMarcoBotones = tk.Frame(oMarco)
     oMarcoBotones.pack(fill=tk.X)
+    for oCol in range(4):
+        oMarcoBotones.columnconfigure(oCol, weight=1)
 
-    def _BotonAccion(pMarco, pClaveIcono, pTexto, pComando, pLado=tk.LEFT, pPadx=(0, 6)):
+    def _BotonAccion(pMarco, pRow, pCol, pClaveIcono, pTexto, pComando, pColspan=1, pSticky="ew", pPadx=(0, 6)):
         oBtn = tk.Button(
             pMarco,
             text=f" {pTexto}",
             image=oIconosGui[pClaveIcono],
             compound=tk.LEFT,
             command=pComando,
-            padx=6,
-            pady=2,
+            padx=4,
+            pady=3,
+            anchor=tk.W,
         )
-        oBtn.pack(side=pLado, padx=pPadx)
+        oBtn.grid(row=pRow, column=pCol, columnspan=pColspan, sticky=pSticky, padx=pPadx, pady=2)
         return oBtn
 
     oBotonInstalar = _BotonAccion(
-        oMarcoBotones, "instalar", "Instalar macro en Excel", AccionInstalar
+        oMarcoBotones, 0, 0, "instalar", "Instalar macro", AccionInstalar
     )
-    oBotonMasiva = _BotonAccion(oMarcoBotones, "masiva", "Consultar masivos", AccionMasiva)
+    oBotonMasiva = _BotonAccion(oMarcoBotones, 0, 1, "masiva", "Consulta masiva", AccionMasiva)
     oBotonReconsultarDb = _BotonAccion(
-        oMarcoBotones, "reconsultar", "Reconsultar DB", AccionReconsultarDb
-    )
-    oBotonRecargar = _BotonAccion(
-        oMarcoBotones, "recargar", "Recargar archivo", AccionRecargarArchivo
+        oMarcoBotones, 0, 2, "reconsultar", "Reconsultar DB", AccionReconsultarDb
     )
     oBotonBorrar = _BotonAccion(
-        oMarcoBotones, "borrar", "Borrar contenido archivo", AccionBorrarArchivo, pPadx=(0, 0)
+        oMarcoBotones, 1, 0, "borrar", "Borrar NITs", AccionBorrarArchivo, pSticky="w", pPadx=(0, 6)
     )
     _BotonAccion(
         oMarcoBotones,
+        1,
+        3,
         "salir",
         "Salir",
         oVentana.destroy,
-        pLado=tk.RIGHT,
-        pPadx=(8, 0),
+        pSticky="e",
+        pPadx=(6, 0),
     )
 
     oVentana.mainloop()

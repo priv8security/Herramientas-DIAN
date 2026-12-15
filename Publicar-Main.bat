@@ -13,6 +13,15 @@ set "GIT=C:\Program Files\Git\cmd\git.exe"
 echo Publicando rama main en GitHub (Herramientas-DIAN)...
 "%GIT%" status -sb
 echo.
+echo Commit pendiente (si hay git-commit-msg.txt)...
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0App\PS\Commit-Pendiente-Si-Hay.ps1"
+set "ERR=%ERRORLEVEL%"
+if not "%ERR%"=="0" (
+    echo [ERROR] Commit pendiente fallo. Codigo %ERR%
+    pause
+    exit /b %ERR%
+)
+echo.
 "%GIT%" push origin main
 set "ERR=%ERRORLEVEL%"
 echo.

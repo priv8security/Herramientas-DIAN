@@ -12,3 +12,6 @@ App/PS/asegurar_git.cmd
 
 # Rechazos de consulta masiva (NIT no numéricos)
 NitErrores.txt
+
+# Mensaje de commit que prepara el agente (Commit-Pendiente-Si-Hay.ps1)
+git-commit-msg.txt

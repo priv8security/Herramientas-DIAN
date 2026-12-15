@@ -1,0 +1,9 @@
+#!/bin/sh
+# Auto-commit si el agente dejó git-commit-msg.txt (solo desarrollo local).
+cd "$(git rev-parse --show-toplevel)" || exit 0
+PS="$SYSTEMROOT/System32/WindowsPowerShell/v1.0/powershell.exe"
+SCRIPT="App/PS/Commit-Pendiente-Si-Hay.ps1"
+if [ -x "$PS" ] || [ -f "$PS" ]; then
+  "$PS" -NoProfile -ExecutionPolicy Bypass -File "$SCRIPT" || exit 1
+fi
+exit 0
