@@ -229,11 +229,23 @@ def PreguntarConsola(pTexto):
     return oR in ("s", "si", "sí", "y", "yes")
 
 # Función para preguntar actualización con ventana (si hay tkinter)
-def PreguntarVentana(pTexto, pTitulo="Actualización disponible"):
+def PreguntarVentana(pTexto, pTitulo="Actualización disponible", pParent=None):
     try:
         import tkinter as tk
         from tkinter import messagebox
 
+        if pParent is not None:
+            try:
+                pParent.attributes("-topmost", True)
+                pParent.lift()
+                pParent.update_idletasks()
+                oSi = messagebox.askyesno(pTitulo, pTexto, parent=pParent)
+                return oSi
+            finally:
+                try:
+                    pParent.attributes("-topmost", False)
+                except tk.TclError:
+                    pass
         oRaiz = tk.Tk()
         oRaiz.withdraw()
         oRaiz.attributes("-topmost", True)
@@ -469,6 +481,7 @@ def VerificarYActualizarSiAplica(
     pDirectorioRaiz,
     pUsarVentana=False,
     pForzarPregunta=True,
+    pVentanaPadre=None,
 ):
     pDirectorioRaiz = Path(pDirectorioRaiz).resolve()
     oDirectorioPs = DirectorioPs(pDirectorioRaiz)
@@ -543,7 +556,7 @@ def VerificarYActualizarSiAplica(
     if pForzarPregunta:
         oTitulo = "Nueva versión disponible"
         if pUsarVentana:
-            oAcepta = PreguntarVentana(oMensaje, pTitulo=oTitulo)
+            oAcepta = PreguntarVentana(oMensaje, pTitulo=oTitulo, pParent=pVentanaPadre)
         else:
             oAcepta = PreguntarConsola(oMensaje)
         if not oAcepta:

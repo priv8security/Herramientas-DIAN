@@ -1326,14 +1326,65 @@ def CrearIconosBotonesGui(pVentana):
         oReferencias.append(oImg)
     return oIconos, oReferencias
 
-# Función para centrar una ventana tkinter en la pantalla
-def CentrarVentanaTk(pVentana, pAncho, pAlto):
+def _AreaTrabajoPantallaTk():
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+
+        class _Rect(ctypes.Structure):
+            _fields_ = [
+                ("left", ctypes.c_long),
+                ("top", ctypes.c_long),
+                ("right", ctypes.c_long),
+                ("bottom", ctypes.c_long),
+            ]
+
+        oRect = _Rect()
+        if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(oRect), 0):
+            return (oRect.left, oRect.top, oRect.right, oRect.bottom)
+    except (AttributeError, OSError, ValueError):
+        pass
+    return None
+
+
+def CentrarVentanaTk(pVentana, pAncho=None, pAlto=None):
     pVentana.update_idletasks()
-    oX = (pVentana.winfo_screenwidth() - pAncho) // 2
-    oY = (pVentana.winfo_screenheight() - pAlto) // 2
-    oX = max(0, oX)
-    oY = max(0, oY)
-    pVentana.geometry(f"{pAncho}x{pAlto}+{oX}+{oY}")
+    oAncho = (
+        int(pAncho)
+        if pAncho is not None
+        else max(pVentana.winfo_width(), pVentana.winfo_reqwidth(), 1)
+    )
+    oAlto = (
+        int(pAlto)
+        if pAlto is not None
+        else max(pVentana.winfo_height(), pVentana.winfo_reqheight(), 1)
+    )
+    oArea = _AreaTrabajoPantallaTk()
+    if oArea:
+        oIzq, oSup, oDer, oInf = oArea
+        oX = oIzq + max(0, (oDer - oIzq - oAncho) // 2)
+        oY = oSup + max(0, (oInf - oSup - oAlto) // 2)
+        if oX + oAncho > oDer:
+            oX = max(oIzq, oDer - oAncho)
+        if oY + oAlto > oInf:
+            oY = max(oSup, oInf - oAlto)
+    else:
+        oX = max(0, (pVentana.winfo_screenwidth() - oAncho) // 2)
+        oY = max(0, (pVentana.winfo_screenheight() - oAlto) // 2)
+    pVentana.geometry(f"{oAncho}x{oAlto}+{oX}+{oY}")
+
+
+def EnfocarVentanaTk(pVentana):
+    try:
+        pVentana.update_idletasks()
+        pVentana.deiconify()
+        pVentana.lift()
+        pVentana.attributes("-topmost", True)
+        pVentana.after(250, lambda: pVentana.attributes("-topmost", False))
+        pVentana.focus_force()
+    except Exception:
+        pass
 
 def TextoVersionInstaladaGui():
     try:
@@ -1354,7 +1405,7 @@ def MostrarMenuGui():
     oVentana = tk.Tk()
     oVentana.title("Herramientas DIAN — Consulta terceros")
     oVentana.minsize(560, 480)
-    CentrarVentanaTk(oVentana, oAnchoVentana, oAltoVentana)
+    oVentana.geometry(f"{oAnchoVentana}x{oAltoVentana}")
 
     oMarco = tk.Frame(oVentana, padx=12, pady=12)
     oMarco.pack(fill=tk.BOTH, expand=True)
@@ -1764,6 +1815,11 @@ def MostrarMenuGui():
         oMarcoBotones, "borrar", "Borrar NITConsulta.txt", AccionBorrarArchivo, pPadx=(0, 0)
     )
 
+    CentrarVentanaTk(oVentana)
+    EnfocarVentanaTk(oVentana)
+    RevisarActualizacionAlInicio(pUsarVentana=True, pVentanaPadre=oVentana)
+    EnfocarVentanaTk(oVentana)
+
     oVentana.mainloop()
 
 # Valor numNit del formulario DIAN (Excel suele traer NIT+DV en un solo número)
@@ -2155,7 +2211,7 @@ def AsegurarDependenciasPython():
         )
 
 # Función para revisar actualización remota por hash (no bloquea macros Excel)
-def RevisarActualizacionAlInicio(pUsarVentana=False):
+def RevisarActualizacionAlInicio(pUsarVentana=False, pVentanaPadre=None):
     try:
         import actualizacion
     except ImportError:
@@ -2163,18 +2219,16 @@ def RevisarActualizacionAlInicio(pUsarVentana=False):
     oResultado = actualizacion.VerificarYActualizarSiAplica(
         oDirectorio,
         pUsarVentana=pUsarVentana,
+        pVentanaPadre=pVentanaPadre,
     )
     if pUsarVentana and oResultado.get("actualizado"):
-        import tkinter as tk
         from tkinter import messagebox
 
-        oRaiz = tk.Tk()
-        oRaiz.withdraw()
         messagebox.showinfo(
             "Actualización",
             f"Versión {oResultado.get('version', '')} instalada correctamente.",
+            parent=pVentanaPadre,
         )
-        oRaiz.destroy()
     elif not pUsarVentana:
         actualizacion.InformarResultadoActualizacion(oResultado)
 
@@ -2183,7 +2237,6 @@ def EjecutarCli():
     if "--gui" in sys.argv:
         sys.argv.remove("--gui")
         AsegurarDependenciasPython()
-        RevisarActualizacionAlInicio(pUsarVentana=True)
         MostrarMenuGui()
         return
 
