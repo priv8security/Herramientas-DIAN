@@ -52,10 +52,14 @@ function Descargar-ArchivoHttpCertutil {
     if (Test-Path -LiteralPath $Destino) {
         Remove-Item -LiteralPath $Destino -Force -ErrorAction SilentlyContinue
     }
-    $oProc = Start-Process -FilePath $oCert -ArgumentList @(
-        "-urlcache", "-split", "-f", $Url, $Destino
-    ) -Wait -PassThru -WindowStyle Hidden
-    if ($null -eq $oProc -or $oProc.ExitCode -ne 0) { return $false }
+    try {
+        $oProc = Start-Process -FilePath $oCert -ArgumentList @(
+            "-urlcache", "-split", "-f", $Url, $Destino
+        ) -Wait -PassThru -WindowStyle Hidden -ErrorAction Stop
+        if ($null -eq $oProc -or $oProc.ExitCode -ne 0) { return $false }
+    } catch {
+        return $false
+    }
     return (Test-Path -LiteralPath $Destino)
 }
 

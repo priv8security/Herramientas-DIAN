@@ -335,10 +335,16 @@ try {
 try {
     if (-not (Test-Path -LiteralPath $oInstaladorGitCache)) {
         Write-Host "Descargando instalador de Git $oVersionGit ..."
-        $oTmpGit = Join-Path $env:TEMP $script:DianNombreInstaladorGit
+        $oTmpGit = Join-Path $env:TEMP ("HerramientasDIAN-" + $script:DianNombreInstaladorGit)
+        if (Test-Path -LiteralPath $oTmpGit) {
+            Remove-Item -LiteralPath $oTmpGit -Force -ErrorAction SilentlyContinue
+        }
         Descargar-ArchivoHttp -Url $oUrlInstaladorGit -Destino $oTmpGit
         Copy-Item -LiteralPath $oTmpGit -Destination $oInstaladorGitCache -Force
         Remove-Item -LiteralPath $oTmpGit -Force -ErrorAction SilentlyContinue
+    }
+    if (-not (Test-Path -LiteralPath $oInstaladorGitCache)) {
+        throw "No se creo el archivo en caché tras la descarga."
     }
     $oTamGit = (Get-Item -LiteralPath $oInstaladorGitCache).Length
     Reportar-Estado "Instalador Git en caché" ($oTamGit -gt 5MB) $oInstaladorGitCache
