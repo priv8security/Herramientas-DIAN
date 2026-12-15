@@ -379,6 +379,14 @@ set "DIAN_GIT=$oGit"
 "@ | Set-Content -LiteralPath $oCmd -Encoding ASCII
 }
 
+function Eliminar-ArchivosSoloDesarrollo {
+    param([string]$CarpetaRaiz)
+    $oPublicar = Join-Path $CarpetaRaiz "Publicar-Main.bat"
+    if (Test-Path -LiteralPath $oPublicar) {
+        Remove-Item -LiteralPath $oPublicar -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Eliminar-InstaladorArranque {
     param([string]$CarpetaRaiz)
     # Solo instalador de arranque en la raiz (no App\PS\Install.ps1 del repositorio).
@@ -443,6 +451,7 @@ function Sincronizar-ProyectoEnCarpeta {
             } finally {
                 Pop-Location
             }
+            Eliminar-ArchivosSoloDesarrollo -CarpetaRaiz $Carpeta
             return
         }
 
@@ -456,9 +465,11 @@ function Sincronizar-ProyectoEnCarpeta {
             }
             Write-Host "Copiando archivos del proyecto en: $Carpeta"
             Get-ChildItem -LiteralPath $oTemp -Force | ForEach-Object {
+                if ($_.Name -eq "Publicar-Main.bat") { return }
                 $oRutaDestino = Join-Path $Carpeta $_.Name
                 Copy-Item -LiteralPath $_.FullName -Destination $oRutaDestino -Recurse -Force
             }
+            Eliminar-ArchivosSoloDesarrollo -CarpetaRaiz $Carpeta
         } finally {
             Remove-Item -LiteralPath $oTemp -Recurse -Force -ErrorAction SilentlyContinue
         }

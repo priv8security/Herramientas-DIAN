@@ -11,6 +11,19 @@ oNombreCmdGit = "asegurar_git.cmd"
 oRutasPreservarEnCliente = (
     "CheckForUpdates.txt",
 )
+oArchivosSoloDesarrollo = ("Publicar-Main.bat",)
+
+
+# Función para quitar archivos del repo que no deben quedar en instalaciones cliente
+def EliminarArchivosSoloDesarrollo(pRaiz):
+    oRaiz = Path(pRaiz).resolve()
+    for oNombre in oArchivosSoloDesarrollo:
+        oRuta = oRaiz / oNombre
+        if oRuta.is_file():
+            try:
+                oRuta.unlink()
+            except OSError:
+                pass
 
 
 # Función para la carpeta App/PS (scripts PowerShell y .cmd del instalador)
@@ -382,6 +395,8 @@ def SincronizarConGit(pRaiz, pRepoUrl, pBranch, pGit, pAplicarCambios):
             raise RuntimeError(oErr or "git reset --hard falló")
     finally:
         RestaurarArchivosCliente(pRaiz, oRespaldos)
+
+    EliminarArchivosSoloDesarrollo(pRaiz)
 
     oCode, oCommit, _ = EjecutarGit(pGit, ["rev-parse", "HEAD"], pRaiz)
     if oCode != 0:
