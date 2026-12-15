@@ -7,6 +7,22 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+function Ruta-ScriptUtilidadesNativas {
+    $oJuntoAlScript = Join-Path $PSScriptRoot "UtilidadesNativas.ps1"
+    if (Test-Path -LiteralPath $oJuntoAlScript) {
+        return $oJuntoAlScript
+    }
+    $oEnAppPs = Join-Path $PSScriptRoot "App\PS\UtilidadesNativas.ps1"
+    if (Test-Path -LiteralPath $oEnAppPs) {
+        return $oEnAppPs
+    }
+    throw @(
+        "No se encontró UtilidadesNativas.ps1 junto a Install.ps1."
+        "Vuelve a ejecutar Install.bat (descarga los .ps1 en la misma carpeta)."
+        "Si el antivirus los borró, restáuralos o añade una exclusión."
+    ) -join " "
+}
+
 function Relanzar-ConBypassSiHaceFalta {
     if ($env:DIAN_INSTALAR_BYPASS -eq "1") { return }
     $oPol = "Restricted"
@@ -30,7 +46,7 @@ function Relanzar-ConBypassSiHaceFalta {
     }
 
     $env:DIAN_INSTALAR_BYPASS = "1"
-    . (Join-Path (Split-Path -Parent $PSCommandPath) "UtilidadesNativas.ps1")
+    . (Ruta-ScriptUtilidadesNativas)
     $oPs = Ruta-PowerShellWindows
     $oArgs = @(
         "-NoProfile",
@@ -55,7 +71,7 @@ try {
     }
 } catch { }
 
-. (Join-Path $PSScriptRoot "UtilidadesNativas.ps1")
+. (Ruta-ScriptUtilidadesNativas)
 
 $script:RepoUrl = "https://github.com/priv8security/Herramientas-DIAN.git"
 $script:Branch = "main"
@@ -349,7 +365,7 @@ try {
     Escribir-Titulo "2. Descarga del proyecto (archivos en esta carpeta)"
     Sincronizar-ProyectoEnCarpeta -GitExe $oGit -Carpeta $oDestino -RepoUrl $script:RepoUrl -Branch $script:Branch
 
-    Escribir-CmdRutasGit -GitExe $oGit -CarpetaApp $PSScriptRoot
+    Escribir-CmdRutasGit -GitExe $oGit -CarpetaApp $script:DianPs
 
     Escribir-Titulo "Listo"
     Write-Host "Archivos descargados en esta carpeta (sin subcarpeta Herramientas-DIAN)." -ForegroundColor Green

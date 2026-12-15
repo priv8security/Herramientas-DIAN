@@ -12,13 +12,13 @@ Suite **Herramientas DIAN** para **Windows**. Incluye **Consulta terceros**: con
 
 1. Crea una carpeta, por ejemplo `C:\Herramientas DIAN`.
 2. Copia ahí **solo** `Install.bat` (también va en el repo tras clonar).
-3. Edita la URL al inicio de `Install.bat` (raw de `App/PS/Install.ps1`):
+3. La base del repo en `Install.bat` debe apuntar a tu rama publicada (por defecto `main`):
 
    ```bat
-   set "DIAN_URL_INSTALL_PS1=https://raw.githubusercontent.com/priv8security/Herramientas-DIAN/refs/heads/main/App/PS/Install.ps1"
+   set "DIAN_RAW_BASE=https://raw.githubusercontent.com/priv8security/Herramientas-DIAN/refs/heads/main"
    ```
 
-4. **Doble clic** en `Install.bat`: descarga `App\PS\Install.ps1`, ejecuta PowerShell 5.1 con Bypass, Git (**UAC** si falta) y clona el repo en esa carpeta.
+4. **Doble clic** en `Install.bat`: descarga en **la misma carpeta** (sin crear `App\PS` antes del clone) `Install.ps1`, `UtilidadesNativas.ps1` y `_Rutas.ps1`, los desbloquea, ejecuta PowerShell con Bypass, instala Git si falta (**UAC**) y clona el resto del proyecto en esa carpeta.
 5. **`Check.bat`** y **`ConsultaTerceros.bat`**.
 
 La base `App\DB\TercerosDIAN.db` no viene del repo. Reinstalar conserva `.env` y la base local.
