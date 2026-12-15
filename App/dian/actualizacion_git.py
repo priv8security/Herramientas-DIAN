@@ -510,7 +510,7 @@ def VerificarYActualizarSiAplica(
         and oVersionPublicada
         and NormalizarVersion(oVersionLocal) == NormalizarVersion(oVersionPublicada)
     )
-    if not oPrevio.get("cambio") and (oMismaVersion or oCommitEstado == oPrevio.get("commit")):
+    if not oPrevio.get("cambio") and oMismaVersion:
         if oVersionPublicada:
             GuardarVersionClickOnce(pDirectorioRaiz, oVersionPublicada)
         return {

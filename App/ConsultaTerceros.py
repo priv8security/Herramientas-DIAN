@@ -1335,6 +1335,15 @@ def CentrarVentanaTk(pVentana, pAncho, pAlto):
     oY = max(0, oY)
     pVentana.geometry(f"{pAncho}x{pAlto}+{oX}+{oY}")
 
+def TextoVersionInstaladaGui():
+    try:
+        import actualizacion
+    except ImportError:
+        return "?"
+    oVersion = actualizacion.VersionInstaladaLocal(oDirectorio, oDirectorioPs)
+    return oVersion or "?"
+
+
 # Función para mostrar el menú en ventana sin consola CMD
 def MostrarMenuGui():
     import tkinter as tk
@@ -1351,7 +1360,13 @@ def MostrarMenuGui():
     oMarco.pack(fill=tk.BOTH, expand=True)
 
     oTitulo = tk.Label(oMarco, text="Herramientas DIAN — Consulta terceros", font=("Segoe UI", 12, "bold"))
-    oTitulo.pack(anchor=tk.W, pady=(0, 4))
+    oTitulo.pack(anchor=tk.W, pady=(0, 2))
+    tk.Label(
+        oMarco,
+        text=f"Versión instalada: v{TextoVersionInstaladaGui()} (prueba de actualización)",
+        font=("Segoe UI", 9),
+        fg="#555555",
+    ).pack(anchor=tk.W, pady=(0, 4))
 
     oEstado = tk.Label(oMarco, text="Listo.", font=("Segoe UI", 10), fg="#333333")
     oEstado.pack(anchor=tk.W, pady=(0, 6))
