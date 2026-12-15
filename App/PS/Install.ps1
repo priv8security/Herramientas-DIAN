@@ -1,8 +1,10 @@
 ﻿# Herramientas DIAN — Instalador autocontenido (un solo .ps1 para el cliente).
-# Win8+: PowerShell 5.1, certutil, WebClient, Git for Windows. Sin modulos externos ni otros .ps1.
+# Incluye la lógica de Git (antes AsegurarGit.ps1). Check.bat usa -SoloGit vía AsegurarGit.ps1.
+# Win8+: PowerShell 5.1, certutil, WebClient, Git for Windows. Sin otros .ps1 en el arranque.
 param(
     [switch]$ModoConsola,
-    [switch]$SinConfirmacion
+    [switch]$SinConfirmacion,
+    [switch]$SoloGit
 )
 
 $ErrorActionPreference = "Stop"
@@ -122,6 +124,7 @@ function Relanzar-ConBypassSiHaceFalta {
     )
     if ($ModoConsola) { $oArgs += "-ModoConsola" }
     if ($SinConfirmacion) { $oArgs += "-SinConfirmacion" }
+    if ($SoloGit) { $oArgs += "-SoloGit" }
     $oProc = Start-Process -FilePath $oPs -ArgumentList $oArgs -Wait -PassThru
     exit $(if ($null -ne $oProc.ExitCode) { $oProc.ExitCode } else { 0 })
 }
@@ -144,8 +147,10 @@ $script:NombreInstaladorGit = "Git-$($script:VersionGit)-64-bit.exe"
 $script:UrlInstaladorGit = "https://github.com/git-for-windows/git/releases/download/$($script:TagGit)/$($script:NombreInstaladorGit)"
 
 $oDestino = [System.IO.Path]::GetFullPath($script:DianRaiz)
-$oCacheDir = Join-Path $env:TEMP "HerramientasDIANInstalar\CacheInstaladores"
+New-Item -ItemType Directory -Force -Path $script:DianPs | Out-Null
+$oCacheDir = Join-Path $script:DianPs "CacheInstaladores"
 $oInstaladorCache = Join-Path $oCacheDir $script:NombreInstaladorGit
+$oCmdGit = Join-Path $script:DianPs "asegurar_git.cmd"
 
 function Escribir-Titulo {
     param([string]$Texto)
@@ -204,8 +209,21 @@ function Actualizar-PathSesion {
     elseif ($oUser) { $env:Path = $oUser }
 }
 
+function Leer-GitDesdeCmd {
+    if (-not (Test-Path -LiteralPath $oCmdGit)) { return $null }
+    foreach ($oLinea in Get-Content -LiteralPath $oCmdGit -ErrorAction SilentlyContinue) {
+        if ($oLinea -match '^\s*set\s+"DIAN_GIT=(.+)"\s*$') {
+            $oExe = $Matches[1].Trim()
+            if ($oExe -and (Test-Path -LiteralPath $oExe)) { return $oExe }
+        }
+    }
+    return $null
+}
+
 function Buscar-Git {
     $oCandidatos = New-Object System.Collections.Generic.List[string]
+    $oDesdeCmd = Leer-GitDesdeCmd
+    if ($oDesdeCmd) { $oCandidatos.Add($oDesdeCmd) }
     $oCmd = Get-Command git -ErrorAction SilentlyContinue
     if ($oCmd -and $oCmd.Source -and (Test-Path -LiteralPath $oCmd.Source)) {
         $oCandidatos.Add($oCmd.Source)
@@ -432,6 +450,26 @@ if (-not $PSBoundParameters.ContainsKey("ModoConsola")) {
     $ModoConsola = $true
 }
 
+if ($SoloGit) {
+    Escribir-Titulo "Herramientas DIAN — Git"
+    Write-Host "Misma lógica que el paso Git de Install.ps1 (usado por Check.bat si hace falta)."
+    Write-Host ""
+    $script:oCodigoSalida = 0
+    try {
+        $oGit = Asegurar-GitInstalado
+        Escribir-CmdRutasGit -GitExe $oGit -CarpetaPs $script:DianPs
+        Write-Host "[OK]   asegurar_git.cmd actualizado." -ForegroundColor Green
+    } catch {
+        Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
+        $script:oCodigoSalida = 1
+    }
+    if ($ModoConsola) {
+        Write-Host ""
+        Read-Host "Pulse Enter para cerrar"
+    }
+    exit $script:oCodigoSalida
+}
+
 Escribir-Titulo "Herramientas DIAN — Instalar"
 Write-Host "Carpeta de instalación: $oDestino"
 Write-Host ""
@@ -440,8 +478,9 @@ Confirmar-InicioInstalacion
 
 $script:oCodigoSalida = 0
 try {
-    Escribir-Titulo "1. Git"
+    Escribir-Titulo "1. Git (AsegurarGit incorporado)"
     $oGit = Asegurar-GitInstalado
+    Escribir-CmdRutasGit -GitExe $oGit -CarpetaPs $script:DianPs
 
     Escribir-Titulo "2. Descarga del proyecto (archivos en esta carpeta)"
     Sincronizar-ProyectoEnCarpeta -GitExe $oGit -Carpeta $oDestino -RepoUrl $script:RepoUrl -Branch $script:Branch

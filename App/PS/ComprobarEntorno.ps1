@@ -185,7 +185,7 @@ if (-not $oPython) {
 }
 
 Escribir-Titulo "2c. Git (actualizaciones desde GitHub)"
-Write-Host "Si Git ya está (p. ej. tras Install.ps1), solo se registra la ruta; si no, se ofrece instalación con UAC."
+Write-Host "Git se instala en Install.ps1; aquí solo se verifica o completa vía Install.ps1 -SoloGit (AsegurarGit.ps1)."
 Write-Host ""
 Actualizar-PathSesion
 $oGitPrevio = Buscar-GitEnSistema
