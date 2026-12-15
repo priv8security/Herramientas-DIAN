@@ -1,5 +1,5 @@
-﻿# Herramientas DIAN — Git + archivos del repo en la carpeta del proyecto (raíz, no dentro de App).
-# Lo ejecuta Install.bat con -ExecutionPolicy Bypass. Descargas: certutil + WebClient (Win8+).
+﻿# Herramientas DIAN — Instalador autocontenido (un solo .ps1 para el cliente).
+# Win8+: PowerShell 5.1, certutil, WebClient, Git for Windows. Sin modulos externos ni otros .ps1.
 param(
     [switch]$ModoConsola,
     [switch]$SinConfirmacion
@@ -7,20 +7,91 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-function Ruta-ScriptUtilidadesNativas {
-    $oJuntoAlScript = Join-Path $PSScriptRoot "UtilidadesNativas.ps1"
-    if (Test-Path -LiteralPath $oJuntoAlScript) {
-        return $oJuntoAlScript
+# --- Utilidades HTTP / PowerShell (incorporadas; antes UtilidadesNativas.ps1) ---
+function Habilitar-TlsParaDescargasHttp {
+    $oFlags = 0
+    foreach ($oNombre in @("Tls", "Tls11", "Tls12")) {
+        try {
+            $oTipo = [enum]::Parse([type][Net.SecurityProtocolType], $oNombre)
+            $oFlags = $oFlags -bor [int]$oTipo
+        } catch { }
     }
-    $oEnAppPs = Join-Path $PSScriptRoot "App\PS\UtilidadesNativas.ps1"
-    if (Test-Path -LiteralPath $oEnAppPs) {
-        return $oEnAppPs
+    if ($oFlags -ne 0) {
+        try { [Net.ServicePointManager]::SecurityProtocol = $oFlags } catch { }
     }
-    throw @(
-        "No se encontró UtilidadesNativas.ps1 junto a Install.ps1."
-        "Vuelve a ejecutar Install.bat (descarga los .ps1 en la misma carpeta)."
-        "Si el antivirus los borró, restáuralos o añade una exclusión."
-    ) -join " "
+}
+
+function Ruta-PowerShellWindows {
+    $oPs = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+    if (Test-Path -LiteralPath $oPs) { return $oPs }
+    $oCmd = Get-Command powershell.exe -ErrorAction SilentlyContinue
+    if ($oCmd -and $oCmd.Source) { return $oCmd.Source }
+    return "powershell.exe"
+}
+
+function Ruta-Certutil {
+    $oExe = Join-Path $env:SystemRoot "System32\certutil.exe"
+    if (Test-Path -LiteralPath $oExe) { return $oExe }
+    return $null
+}
+
+function Descargar-ArchivoHttpCertutil {
+    param(
+        [Parameter(Mandatory = $true)][string]$Url,
+        [Parameter(Mandatory = $true)][string]$Destino
+    )
+    $oCert = Ruta-Certutil
+    if (-not $oCert) { return $false }
+    $oCarpeta = Split-Path -Parent $Destino
+    if ($oCarpeta -and -not (Test-Path -LiteralPath $oCarpeta)) {
+        New-Item -ItemType Directory -Force -Path $oCarpeta | Out-Null
+    }
+    if (Test-Path -LiteralPath $Destino) {
+        Remove-Item -LiteralPath $Destino -Force -ErrorAction SilentlyContinue
+    }
+    $oProc = Start-Process -FilePath $oCert -ArgumentList @(
+        "-urlcache", "-split", "-f", $Url, $Destino
+    ) -Wait -PassThru -WindowStyle Hidden
+    if ($null -eq $oProc -or $oProc.ExitCode -ne 0) { return $false }
+    return (Test-Path -LiteralPath $Destino)
+}
+
+function Descargar-ArchivoHttp {
+    param(
+        [Parameter(Mandatory = $true)][string]$Url,
+        [Parameter(Mandatory = $true)][string]$Destino
+    )
+    $oCarpeta = Split-Path -Parent $Destino
+    if ($oCarpeta -and -not (Test-Path -LiteralPath $oCarpeta)) {
+        New-Item -ItemType Directory -Force -Path $oCarpeta | Out-Null
+    }
+    if (Descargar-ArchivoHttpCertutil -Url $Url -Destino $Destino) { return }
+    Habilitar-TlsParaDescargasHttp
+    $oCliente = New-Object System.Net.WebClient
+    try {
+        $oCliente.UseDefaultCredentials = $true
+        [void]$oCliente.Headers.Add("User-Agent", "HerramientasDIAN/1.0")
+        $oCliente.DownloadFile($Url, $Destino)
+    } finally {
+        $oCliente.Dispose()
+    }
+    if (-not (Test-Path -LiteralPath $Destino)) {
+        throw "No se creo el archivo descargado."
+    }
+}
+
+function Inicializar-RutasProyecto {
+    if ((Split-Path -Leaf $PSScriptRoot) -eq "PS") {
+        $script:DianPs = $PSScriptRoot
+        $script:DianApp = Split-Path -Parent $PSScriptRoot
+        $script:DianRaiz = Split-Path -Parent $script:DianApp
+    } else {
+        $script:DianRaiz = $PSScriptRoot
+        $script:DianApp = Join-Path $script:DianRaiz "App"
+        $script:DianPs = Join-Path $script:DianApp "PS"
+    }
+    $script:DianVbs = Join-Path $script:DianApp "VBS"
+    $script:DianDb = Join-Path $script:DianApp "DB"
 }
 
 function Relanzar-ConBypassSiHaceFalta {
@@ -40,22 +111,14 @@ function Relanzar-ConBypassSiHaceFalta {
             [System.Windows.Forms.MessageBoxButtons]::YesNo,
             [System.Windows.Forms.MessageBoxIcon]::Shield
         )
-        if ($oR -ne [System.Windows.Forms.DialogResult]::Yes) {
-            exit 0
-        }
+        if ($oR -ne [System.Windows.Forms.DialogResult]::Yes) { exit 0 }
     }
 
     $env:DIAN_INSTALAR_BYPASS = "1"
-    . (Ruta-ScriptUtilidadesNativas)
     $oPs = Ruta-PowerShellWindows
     $oArgs = @(
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-WindowStyle",
-        "Normal",
-        "-File",
-        $PSCommandPath
+        "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Normal",
+        "-File", $PSCommandPath
     )
     if ($ModoConsola) { $oArgs += "-ModoConsola" }
     if ($SinConfirmacion) { $oArgs += "-SinConfirmacion" }
@@ -71,7 +134,7 @@ try {
     }
 } catch { }
 
-. (Ruta-ScriptUtilidadesNativas)
+Inicializar-RutasProyecto
 
 $script:RepoUrl = "https://github.com/priv8security/Herramientas-DIAN.git"
 $script:Branch = "main"
@@ -80,9 +143,7 @@ $script:TagGit = "v2.47.1.windows.2"
 $script:NombreInstaladorGit = "Git-$($script:VersionGit)-64-bit.exe"
 $script:UrlInstaladorGit = "https://github.com/git-for-windows/git/releases/download/$($script:TagGit)/$($script:NombreInstaladorGit)"
 
-. (Join-Path $PSScriptRoot "_Rutas.ps1")
 $oDestino = [System.IO.Path]::GetFullPath($script:DianRaiz)
-
 $oCacheDir = Join-Path $env:TEMP "HerramientasDIANInstalar\CacheInstaladores"
 $oInstaladorCache = Join-Path $oCacheDir $script:NombreInstaladorGit
 
@@ -116,9 +177,7 @@ function Confirmar-InicioInstalacion {
         ""
         "¿Continuar?"
     ) -join "`n"
-    if (-not (Preguntar-SiNo $oTexto)) {
-        exit 0
-    }
+    if (-not (Preguntar-SiNo $oTexto)) { exit 0 }
 }
 
 function Preguntar-SiNo {
@@ -140,13 +199,9 @@ function Preguntar-SiNo {
 function Actualizar-PathSesion {
     $oMachine = [System.Environment]::GetEnvironmentVariable("Path", "Machine")
     $oUser = [System.Environment]::GetEnvironmentVariable("Path", "User")
-    if ($oMachine -and $oUser) {
-        $env:Path = "$oMachine;$oUser"
-    } elseif ($oMachine) {
-        $env:Path = $oMachine
-    } elseif ($oUser) {
-        $env:Path = $oUser
-    }
+    if ($oMachine -and $oUser) { $env:Path = "$oMachine;$oUser" }
+    elseif ($oMachine) { $env:Path = $oMachine }
+    elseif ($oUser) { $env:Path = $oUser }
 }
 
 function Buscar-Git {
@@ -159,16 +214,12 @@ function Buscar-Git {
             "${env:ProgramFiles}\Git\cmd\git.exe",
             "${env:ProgramFiles(x86)}\Git\cmd\git.exe"
         )) {
-        if ($oRuta -and (Test-Path -LiteralPath $oRuta)) {
-            $oCandidatos.Add($oRuta)
-        }
+        if ($oRuta -and (Test-Path -LiteralPath $oRuta)) { $oCandidatos.Add($oRuta) }
     }
     foreach ($oExe in $oCandidatos) {
         try {
             $oSalida = & $oExe --version 2>&1
-            if ($oSalida -match "git version") {
-                return $oExe
-            }
+            if ($oSalida -match "git version") { return $oExe }
         } catch { }
     }
     return $null
@@ -204,13 +255,8 @@ function Ejecutar-InstaladorGit {
     param([string]$RutaInstalador)
     Write-Host "Windows pedirá permiso (UAC) para instalar Git..."
     $oArgs = @(
-        "/VERYSILENT",
-        "/NORESTART",
-        "/NOCANCEL",
-        "/SP-",
-        "/CLOSEAPPLICATIONS",
-        "/RESTARTWINDOWS=0",
-        "/SUPPRESSMSGBOXES"
+        "/VERYSILENT", "/NORESTART", "/NOCANCEL", "/SP-",
+        "/CLOSEAPPLICATIONS", "/RESTARTWINDOWS=0", "/SUPPRESSMSGBOXES"
     )
     $oProc = Start-Process -FilePath $RutaInstalador -ArgumentList $oArgs -Wait -PassThru -Verb RunAs
     if ($oProc.ExitCode -ne 0) {
@@ -281,12 +327,12 @@ function Restaurar-ArchivosCliente {
 function Escribir-CmdRutasGit {
     param(
         [string]$GitExe,
-        [string]$CarpetaApp
+        [string]$CarpetaPs
     )
-    if (-not (Test-Path -LiteralPath $CarpetaApp)) {
-        New-Item -ItemType Directory -Force -Path $CarpetaApp | Out-Null
+    if (-not (Test-Path -LiteralPath $CarpetaPs)) {
+        New-Item -ItemType Directory -Force -Path $CarpetaPs | Out-Null
     }
-    $oCmd = Join-Path $CarpetaApp "asegurar_git.cmd"
+    $oCmd = Join-Path $CarpetaPs "asegurar_git.cmd"
     $oGit = $GitExe -replace '"', '""'
     @"
 @echo off
@@ -365,10 +411,10 @@ try {
     Escribir-Titulo "2. Descarga del proyecto (archivos en esta carpeta)"
     Sincronizar-ProyectoEnCarpeta -GitExe $oGit -Carpeta $oDestino -RepoUrl $script:RepoUrl -Branch $script:Branch
 
-    Escribir-CmdRutasGit -GitExe $oGit -CarpetaApp $script:DianPs
+    Escribir-CmdRutasGit -GitExe $oGit -CarpetaPs $script:DianPs
 
     Escribir-Titulo "Listo"
-    Write-Host "Archivos descargados en esta carpeta (sin subcarpeta Herramientas-DIAN)." -ForegroundColor Green
+    Write-Host "Archivos descargados en esta carpeta." -ForegroundColor Green
     Write-Host ""
     Write-Host "Siguiente paso: ejecuta Check.bat (Python, librerías y .env) y luego ConsultaTerceros.bat."
 } catch {
@@ -378,6 +424,10 @@ try {
 }
 
 if ($ModoConsola) {
+    if ($script:oCodigoSalida -eq 0) {
+        Write-Host ""
+        Write-Host "Install.bat eliminará Install.ps1 y a sí mismo al cerrar." -ForegroundColor DarkGray
+    }
     Write-Host ""
     Read-Host "Pulse Enter para cerrar"
 } elseif ($script:oCodigoSalida -ne 0) {
