@@ -151,15 +151,11 @@ function Buscar-InterpretePythonFallback {
     return $null
 }
 
-$oArgsElevacion = @()
-if ($ModoConsola) {
-    $oArgsElevacion += "-ModoConsola"
-}
-Relanzar-ScriptComoAdministradorSiHaceFalta -MarcadorEnv "DIAN_CHECK_ELEVADO" -ArgumentosExtra $oArgsElevacion
-
 Escribir-Titulo "Herramientas DIAN — comprobación e instalación"
 if (Test-SesionAdministrador) {
-    Write-Host "Sesión con permisos de administrador (UAC)."
+    Write-Host "Sesión con permisos de administrador (UAC)." -ForegroundColor Green
+} else {
+    Write-Host "[AVISO] Sin permisos de administrador: ejecute Check.bat y acepte UAC al inicio." -ForegroundColor Yellow
 }
 Write-Host "Carpeta del proyecto: $oRaiz"
 

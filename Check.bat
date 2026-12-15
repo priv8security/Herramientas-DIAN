@@ -17,11 +17,25 @@ if not exist "%PS1%" (
     exit /b 1
 )
 
+:: Una sola elevación UAC (argumento interno _elev; no usar en manual).
+if /I not "%~1"=="_elev" (
+    net session >nul 2>&1
+    if errorlevel 1 (
+        echo.
+        echo ===============================================
+        echo  Herramientas DIAN - Check.bat
+        echo  Se pedira permiso de administrador UAC.
+        echo ===============================================
+        echo.
+        "%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0App\PS\ElevarCheck.ps1" -RutaCheckBat "%~f0"
+        exit /b %ERRORLEVEL%
+    )
+)
+
 echo.
 echo ===============================================
 echo  Herramientas DIAN - Check.bat
-echo  Al iniciar pedira permiso de administrador UAC.
-echo  Python, pip, Git, .env y cache. Install.bat solo la 1.a vez.
+echo  Python, pip, Git, .env y cache.
 echo ===============================================
 echo.
 

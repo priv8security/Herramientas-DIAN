@@ -118,44 +118,12 @@ function Test-SesionAdministrador {
     return $oPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-# Si no hay admin, relanza este script con UAC (una vez). Sale con el código del hijo elevado.
-function Relanzar-ScriptComoAdministradorSiHaceFalta {
-    param(
-        [string]$MarcadorEnv = "DIAN_SCRIPT_ELEVADO",
-        [string[]]$ArgumentosExtra = @()
-    )
-    if ((Get-Item -Path "Env:$MarcadorEnv" -ErrorAction SilentlyContinue).Value -eq "1") {
-        return
-    }
-    if (Test-SesionAdministrador) { return }
-
-    Set-Item -Path "Env:$MarcadorEnv" -Value "1"
-    $oPs = Ruta-PowerShellWindows
-    $oArgs = @(
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        $PSCommandPath
-    ) + $ArgumentosExtra
-
-    Write-Host ""
-    Write-Host "Se necesitan permisos de administrador (UAC) para instalar Python/Git," -ForegroundColor Cyan
-    Write-Host "registrar pywin32 y guardar caché en App\PS\CacheInstaladores." -ForegroundColor Cyan
-    Write-Host "Acepte el aviso de Windows para continuar Check.bat." -ForegroundColor Cyan
-    Write-Host ""
-
-    $oProc = $null
-    try {
-        $oProc = Start-Process -FilePath $oPs -ArgumentList $oArgs -Verb RunAs -Wait -PassThru -ErrorAction Stop
-    } catch {
-        Write-Host "[AVISO] No se pudo elevar (UAC cancelado o denegado). Puede aparecer «Acceso denegado» en caché o pip." -ForegroundColor Yellow
-        return
-    }
-    if (-not $oProc) {
-        Write-Host "[AVISO] UAC no completado. Continuando sin permisos de administrador." -ForegroundColor Yellow
-        return
-    }
-    $oCod = if ($null -ne $oProc.ExitCode) { $oProc.ExitCode } else { 1 }
-    exit $oCod
+function Normalizar-CodigoSalidaProceso {
+    param([System.Diagnostics.Process]$Proceso)
+    if ($null -eq $Proceso) { return 1 }
+    $oCod = $Proceso.ExitCode
+    if ($null -eq $oCod) { return 1 }
+    if ($oCod -lt 0) { return 1 }
+    if ($oCod -gt 255) { return ($oCod -band 0xFF) }
+    return [int]$oCod
 }
