@@ -210,10 +210,57 @@ function Invoke-PythonSinRuido {
     }
 }
 
+function Probar-ModulosPythonRequeridos {
+    param([string]$PythonExe)
+    return ((Invoke-PythonSinRuido -PythonExe $PythonExe -Argumentos @(
+            "-c", "import requests; import win32com.client; import tkinter"
+        )) -eq 0)
+}
+
+function Ejecutar-Pywin32Postinstall {
+    param([string]$PythonExe)
+
+    $oPost = & $PythonExe -c "import importlib.util; print(importlib.util.find_spec('pywin32_postinstall') is not None)" 2>$null
+    if ($oPost -ne "True") { return }
+
+    if ((Invoke-PythonSinRuido -PythonExe $PythonExe -Argumentos @("-m", "pywin32_postinstall", "-install")) -eq 0) {
+        return
+    }
+    if ((Invoke-PythonSinRuido -PythonExe $PythonExe -Argumentos @("-c", "import win32com.client")) -eq 0) {
+        if ($ModoConsola) {
+            Write-Host "[AVISO] pywin32_postinstall sin permisos elevados; win32com ya responde." -ForegroundColor Yellow
+        }
+        return
+    }
+
+    if ($ModoConsola) {
+        Write-Host "pywin32 requiere permiso de administrador (UAC) para registrarse en Windows..."
+    }
+    try {
+        $oProc = Start-Process -FilePath $PythonExe -ArgumentList @(
+            "-m", "pywin32_postinstall", "-install"
+        ) -Wait -PassThru -Verb RunAs -ErrorAction Stop
+        if ($oProc.ExitCode -ne 0 -and $ModoConsola) {
+            Write-Host "[AVISO] pywin32_postinstall (UAC) código $($oProc.ExitCode)." -ForegroundColor Yellow
+        }
+    } catch {
+        if ($ModoConsola) {
+            Write-Host "[AVISO] No se ejecutó pywin32_postinstall con UAC: $($_.Exception.Message)" -ForegroundColor Yellow
+        }
+    }
+}
+
 function Instalar-DependenciasPip {
     param([string]$PythonExe)
 
     if (-not (Test-Path -LiteralPath $oRequirements)) {
+        return
+    }
+
+    if (Probar-ModulosPythonRequeridos -PythonExe $PythonExe) {
+        if ($ModoConsola) {
+            Write-Host "Librerías pip ya disponibles (requests, pywin32, tkinter)."
+        }
         return
     }
 
@@ -222,23 +269,21 @@ function Instalar-DependenciasPip {
     }
 
     [void](Invoke-PythonSinRuido -PythonExe $PythonExe -Argumentos @("-m", "pip", "install", "--upgrade", "pip"))
-    if ((Invoke-PythonSinRuido -PythonExe $PythonExe -Argumentos @("-m", "pip", "install", "-r", $oRequirements)) -ne 0) {
-        Escribir-Aviso "No se pudieron instalar todas las dependencias.`nRevise su conexión e intente en una terminal:`n`"$PythonExe`" -m pip install -r `"$oRequirements`""
+    $oCodPip = Invoke-PythonSinRuido -PythonExe $PythonExe -Argumentos @("-m", "pip", "install", "-r", $oRequirements)
+    if ($oCodPip -ne 0) {
+        $oCodPip = Invoke-PythonSinRuido -PythonExe $PythonExe -Argumentos @("-m", "pip", "install", "--user", "-r", $oRequirements)
+    }
+    if ($oCodPip -ne 0 -and -not (Probar-ModulosPythonRequeridos -PythonExe $PythonExe)) {
+        Escribir-Aviso "No se pudieron instalar todas las dependencias.`nRevise su conexión, acepte UAC si se pide, e intente:`n`"$PythonExe`" -m pip install -r `"$oRequirements`""
         exit 1
+    } elseif ($oCodPip -ne 0 -and $ModoConsola) {
+        Write-Host "[AVISO] pip reportó error pero los módulos necesarios ya están instalados." -ForegroundColor Yellow
     }
 
-    $oPost = & $PythonExe -c "import importlib.util; print(importlib.util.find_spec('pywin32_postinstall') is not None)" 2>$null
-    if ($oPost -eq "True") {
-        [void](Invoke-PythonSinRuido -PythonExe $PythonExe -Argumentos @("-m", "pywin32_postinstall", "-install"))
-    }
+    Ejecutar-Pywin32Postinstall -PythonExe $PythonExe
 
-    if ((Invoke-PythonSinRuido -PythonExe $PythonExe -Argumentos @("-c", "import requests; import win32com.client")) -ne 0) {
-        Escribir-Aviso "Tras instalar pip, faltan módulos (requests o pywin32). Ejecute de nuevo el programa o instálelos manualmente."
-        exit 1
-    }
-
-    if ((Invoke-PythonSinRuido -PythonExe $PythonExe -Argumentos @("-c", "import tkinter")) -ne 0) {
-        Escribir-Aviso "Python no incluye tkinter (ventana gráfica). Reinstale Python desde python.org y marque la opción tcl/tk."
+    if (-not (Probar-ModulosPythonRequeridos -PythonExe $PythonExe)) {
+        Escribir-Aviso "Faltan módulos (requests, pywin32 o tkinter). Ejecute Check.bat de nuevo y acepte UAC si Windows lo pide."
         exit 1
     }
 }
@@ -280,6 +325,6 @@ if (-not $oPython) {
 }
 
 $oPythonw = Resolver-Pythonw -PythonExe $oPython
-Instalar-DependenciasPip -PythonExe $oPython
 Escribir-CmdRutas -PythonExe $oPython -PythonwExe $oPythonw
+Instalar-DependenciasPip -PythonExe $oPython
 exit 0

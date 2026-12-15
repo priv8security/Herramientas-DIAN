@@ -20,8 +20,8 @@ if not exist "%PS1%" (
 echo.
 echo ===============================================
 echo  Herramientas DIAN - Check.bat
-echo  Comprueba Python y Git (instala con UAC si faltan),
-echo  librerias pip, .env y cache. Install.bat solo la 1.a vez (no se exige aqui).
+echo  Python, pip y pywin32 (acepte UAC si Windows lo pide),
+echo  Git, .env y cache. Install.bat solo la 1.a vez (no se exige aqui).
 echo ===============================================
 echo.
 

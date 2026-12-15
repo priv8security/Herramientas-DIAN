@@ -132,6 +132,24 @@ function Probar-ImportPython {
     return ((Obtener-CodigoSalidaNativo) -eq 0)
 }
 
+function Buscar-InterpretePythonFallback {
+    Actualizar-PathSesion
+    foreach ($oNombre in @("python", "python3")) {
+        $oCmd = Get-Command $oNombre -ErrorAction SilentlyContinue
+        if ($oCmd -and $oCmd.Source -and (Test-Path -LiteralPath $oCmd.Source)) {
+            return $oCmd.Source
+        }
+    }
+    $oBaseCore = Join-Path $env:LOCALAPPDATA "Python"
+    if (Test-Path -LiteralPath $oBaseCore) {
+        Get-ChildItem -LiteralPath $oBaseCore -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            $oExe = Join-Path $_.FullName "python.exe"
+            if (Test-Path -LiteralPath $oExe) { return $oExe }
+        }
+    }
+    return $null
+}
+
 Escribir-Titulo "Herramientas DIAN — comprobación e instalación"
 Write-Host "Carpeta del proyecto: $oRaiz"
 
@@ -158,26 +176,27 @@ if (Test-Path -LiteralPath $oRutaInstallBat) {
     Write-Host "[INFO] Install.bat ausente — normal: se usa una vez para clonar y luego se elimina." -ForegroundColor DarkGray
 }
 
-Escribir-Titulo "2. Python (obligatorio)"
-Write-Host "Si no hay Python 3.10+, se descargará el instalador y Windows pedirá permiso (UAC) para instalarlo."
+Escribir-Titulo "2. Python y librerías pip (obligatorio)"
+Write-Host "Durante este paso Windows puede pedir permiso (UAC) para:"
+Write-Host "  · instalar Python si no está en el equipo;"
+Write-Host "  · registrar pywin32 (win32com / Excel)."
+Write-Host "Acepte UAC cuando aparezca para completar Check.bat."
 Write-Host ""
 
-Escribir-Titulo "2b. Python y librerías pip (requests, pywin32, tkinter)"
-Write-Host "Si falta Python 3.10+, se ofrecerá instalación con UAC; si ya está, solo se comprueban pip y módulos."
-Write-Host ""
+$oCodAsegurar = 0
 $oScriptAsegurar = Join-Path $PSScriptRoot "AsegurarEntorno.ps1"
 if (-not (Test-Path -LiteralPath $oScriptAsegurar)) {
     Reportar-Estado "AsegurarEntorno.ps1" $false
 } else {
-    $oCod = Invocar-ScriptPowerShellHijo -RutaScript $oScriptAsegurar -ArgumentosExtra @("-ModoConsola")
-    if ($oCod -ne 0) {
-        Reportar-Estado "Python y librerías pip" $false "Revise mensajes arriba o ejecute de nuevo Check.bat."
-    } else {
-        Reportar-Estado "Python y librerías pip" $true "AsegurarEntorno.ps1 completado."
-    }
+    Write-Host "Ejecutando AsegurarEntorno.ps1 ..."
+    $oCodAsegurar = Invocar-ScriptPowerShellHijo -RutaScript $oScriptAsegurar -ArgumentosExtra @("-ModoConsola")
+    Write-Host ""
 }
 
 $oPython = Leer-PythonDesdeCmd
+if (-not $oPython) {
+    $oPython = Buscar-InterpretePythonFallback
+}
 if (-not $oPython) {
     Reportar-Estado "Python configurado (asegurar_entorno.cmd)" $false "Cierra la ventana, abre una terminal nueva y vuelve a ejecutar Check.bat."
 } else {
@@ -185,13 +204,27 @@ if (-not $oPython) {
     $oVer = & $oPython -c "import sys; print(sys.version.split()[0])" 2>$null
     if ($oVer) { Write-Host "       Versión: $oVer" }
 
-    Reportar-Estado "requests" (Probar-ImportPython $oPython "import requests")
-    Reportar-Estado "pywin32 / win32com" (Probar-ImportPython $oPython "import win32com.client")
-    Reportar-Estado "tkinter (menú gráfico)" (Probar-ImportPython $oPython "import tkinter")
+    $oOkReq = Probar-ImportPython $oPython "import requests"
+    $oOkWin = Probar-ImportPython $oPython "import win32com.client"
+    $oOkTk = Probar-ImportPython $oPython "import tkinter"
+    Reportar-Estado "requests" $oOkReq
+    Reportar-Estado "pywin32 / win32com" $oOkWin
+    Reportar-Estado "tkinter (menú gráfico)" $oOkTk
+
+    $oEntornoOk = $oOkReq -and $oOkWin -and $oOkTk
+    if ($oEntornoOk) {
+        Reportar-Estado "Python y librerías pip" $true "Entorno listo."
+        if ($oCodAsegurar -ne 0) {
+            Write-Host "       (AsegurarEntorno.ps1 avisó de permisos o pip; el entorno sigue usable.)" -ForegroundColor DarkGray
+        }
+    } else {
+        Reportar-Estado "Python y librerías pip" $false "Revise mensajes arriba, acepte UAC si se pidió, y ejecute de nuevo Check.bat."
+    }
 }
 
 Escribir-Titulo "2c. Git (actualizaciones desde GitHub)"
 Write-Host "Git se instala en Install.ps1; aquí solo se verifica o completa vía Install.ps1 -SoloGit (AsegurarGit.ps1)."
+Write-Host "Si falta Git, Windows puede pedir UAC (igual que en Install.bat)."
 Write-Host ""
 Actualizar-PathSesion
 $oGitPrevio = Buscar-GitEnSistema
