@@ -283,15 +283,74 @@ def ClavesNitParaBusqueda(pNit):
             oClaves.append(oClave)
     return oClaves
 
-# Función para listar todos los NIT guardados en la base de datos
+def _PuntajeFilaTerceroParaCanonico(pFila, pNitCanonico):
+    oNit, oDv, oRazon, oEstado, _oCrea, _oMod = pFila
+    oPts = 0
+    if oNit == pNitCanonico:
+        oPts += 200
+    if oEstado == "ok":
+        oPts += 80
+    elif oEstado == "sin_razon_social":
+        oPts += 25
+    if (oRazon or "").strip():
+        oPts += 50
+    return oPts
+
+
+def UnificarDuplicadosEnBd():
+    """Una fila por NIT base (claves antiguas con DV pegado al nit)."""
+    InicializarDb()
+    oConexion = ConectarDb()
+    try:
+        oFilas = oConexion.execute(
+            """
+            SELECT nit, dv, razon_social, estado, fecha_creacion, fecha_modificacion
+            FROM terceros
+            """
+        ).fetchall()
+    finally:
+        oConexion.close()
+    if not oFilas:
+        return 0
+    oGrupos = {}
+    for oFila in oFilas:
+        oCanon = NitSinDv(oFila[0])
+        if not oCanon:
+            continue
+        oGrupos.setdefault(oCanon, []).append(oFila)
+    oFusionados = 0
+    for oCanon, oMiembros in oGrupos.items():
+        oNecesita = len(oMiembros) > 1 or oMiembros[0][0] != oCanon
+        if not oNecesita:
+            continue
+        oMejor = max(oMiembros, key=lambda oF: _PuntajeFilaTerceroParaCanonico(oF, oCanon))
+        oDv = oMejor[1] or CalcularDvNit(oCanon)
+        GuardarTercero(oCanon, oDv, oMejor[2], oMejor[3], oMejor[0])
+        EliminarClavesDuplicadasTercero(oCanon, oMejor[0])
+        oFusionados += len(oMiembros) - 1
+    return oFusionados
+
+
+# Función para listar todos los NIT guardados en la base de datos (uno por NIT base)
 def ListarNitsEnBd():
     InicializarDb()
+    UnificarDuplicadosEnBd()
     oConexion = ConectarDb()
     try:
         oFilas = oConexion.execute(
             "SELECT nit FROM terceros ORDER BY nit COLLATE NOCASE"
         ).fetchall()
-        return [oFila[0] for oFila in oFilas if oFila[0]]
+        oVistos = set()
+        oLista = []
+        for (oNit,) in oFilas:
+            if not oNit:
+                continue
+            oCanon = NitSinDv(oNit)
+            if oCanon in oVistos:
+                continue
+            oVistos.add(oCanon)
+            oLista.append(oCanon)
+        return oLista
     finally:
         oConexion.close()
 
@@ -521,12 +580,21 @@ def TerceroEnBdListo(pTercero):
     return bool(LimpiarRazonSocial(pTercero.get("razon_social") or "").strip())
 
 # Función para quitar filas duplicadas (mismo tercero con/sin DV en la clave nit)
-def EliminarClavesDuplicadasTercero(pNitCanonico, pNitReferencia):
+def EliminarClavesDuplicadasTercero(pNitCanonico, pNitReferencia=None):
+    oCanon = NitSinDv(pNitCanonico)
+    oBorrar = set()
+    if pNitReferencia is not None:
+        for oClave in ClavesNitParaBusqueda(pNitReferencia):
+            if oClave != oCanon:
+                oBorrar.add(oClave)
     oConexion = ConectarDb()
     try:
-        for oClave in ClavesNitParaBusqueda(pNitReferencia):
-            if oClave == pNitCanonico:
+        for (oNitFila,) in oConexion.execute("SELECT nit FROM terceros").fetchall():
+            if not oNitFila or oNitFila == oCanon:
                 continue
+            if NitSinDv(oNitFila) == oCanon:
+                oBorrar.add(oNitFila)
+        for oClave in oBorrar:
             oConexion.execute("DELETE FROM terceros WHERE nit = ?", (oClave,))
         oConexion.commit()
     finally:
@@ -1715,8 +1783,9 @@ def GuardarTercero(pNit, pDv, pRazonSocial, pEstado, pNitReferencia=None):
         oConexion.commit()
     finally:
         oConexion.close()
-    if pEstado == "ok" and oRazon:
-        EliminarClavesDuplicadasTercero(oNit, pNitReferencia if pNitReferencia is not None else pNit)
+    EliminarClavesDuplicadasTercero(
+        oNit, pNitReferencia if pNitReferencia is not None else pNit
+    )
 
 # Función para validar que el NIT contenga solo dígitos (no comprueba dígito de verificación)
 def EsNitValido(pValor):
@@ -1896,6 +1965,11 @@ def ProcesarConsultasMasivas(pTextoNits=None):
 # Función para volver a consultar la DIAN de cada NIT en BD y guardar los cambios
 def ProcesarReconsultaBd():
     InicializarDb()
+    oFusionados = UnificarDuplicadosEnBd()
+    if oFusionados:
+        NotificarProgreso(
+            f"Se unificaron {oFusionados} registro(s) duplicado(s) en la base de datos."
+        )
     oNits = ListarNitsEnBd()
     if not oNits:
         oMensaje = "No hay registros en TercerosDIAN.db para reconsultar."
