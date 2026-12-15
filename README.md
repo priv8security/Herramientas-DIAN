@@ -93,7 +93,7 @@ En `.env`:
 
 ### Señal en el repo (`CheckForUpdates.txt`)
 
-El cliente hace **`git fetch`** y lee `CheckForUpdates.txt` del commit remoto (`git show FETCH_HEAD:CheckForUpdates.txt`). Si la **versión publicada** difiere de la instalada (o hay commits nuevos), ofrece descargar:
+El cliente hace **`git fetch`** y lee `CheckForUpdates.txt` del commit remoto (`git show FETCH_HEAD:CheckForUpdates.txt`). Si la **versión publicada** difiere de la instalada, ofrece descargar (si ya coinciden, no vuelve a preguntar):
 
 1. `git fetch --depth 1 origin <rama>`
 2. `git checkout -B <rama> FETCH_HEAD` y `git reset --hard <rama>`

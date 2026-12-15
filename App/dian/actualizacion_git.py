@@ -530,15 +530,34 @@ def VerificarYActualizarSiAplica(
         and oVersionPublicada
         and NormalizarVersion(oVersionLocal) == NormalizarVersion(oVersionPublicada)
     )
-    if not oPrevio.get("cambio") and oMismaVersion:
+    if oMismaVersion:
+        # Misma versión en CheckForUpdates remoto y local: no volver a preguntar aunque HEAD ≠ FETCH (p. ej. ya actualizó o hay commits locales).
+        oCommitFetch = (oPrevio.get("commit") or "").strip()
         if oVersionPublicada:
             GuardarVersionClickOnce(pDirectorioRaiz, oVersionPublicada)
+        if oCommitFetch:
+            GuardarEstadoLocal(
+                oDirectorioPs,
+                pVersion=oVersionPublicada,
+                pCommit=oCommitFetch,
+            )
         return {
             "actualizado": False,
             "motivo": "al_dia",
             "version": oVersionPublicada,
             "auto_actualizar": oAutoActualizar,
-            "commit": oPrevio.get("commit"),
+            "commit": oCommitFetch or oPrevio.get("commit"),
+        }
+
+    oTuplaLocal = NormalizarVersion(oVersionLocal or "")
+    oTuplaPublicada = NormalizarVersion(oVersionPublicada or "")
+    if oTuplaLocal and oTuplaPublicada and oTuplaLocal > oTuplaPublicada:
+        return {
+            "actualizado": False,
+            "motivo": "al_dia",
+            "version": oVersionLocal,
+            "auto_actualizar": oAutoActualizar,
+            "commit": oPrevio.get("head") or oCommitEstado,
         }
 
     oDetalleVersion = (
