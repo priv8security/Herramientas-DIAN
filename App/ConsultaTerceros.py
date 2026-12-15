@@ -54,6 +54,7 @@ oArchivoBasMacro = oDirectorioVbs / "consultar_tercero.bas"
 oNombreBasImportacionTemp = "ConsultaTerceros_dian_import.bas"
 oRutaScriptPy = _oRutaModulo
 oArchivoNits = oDirectorio / "NITConsulta.txt"
+oArchivoNitsErrores = oDirectorio / "NitErrores.txt"
 oTextoPlaceholderNits = "Un NIT por línea (solo dígitos)."
 oArchivoReemplazarCaracteres = oDirectorio / "ReemplazarCaracteresEspeciales.txt"
 oRutaDb = oDirectorioDb / "TercerosDIAN.db"
@@ -1731,10 +1732,44 @@ def GuardarTercero(pNit, pDv, pRazonSocial, pEstado, pNitReferencia=None):
     if pEstado == "ok" and oRazon:
         EliminarClavesDuplicadasTercero(oNit, pNitReferencia if pNitReferencia is not None else pNit)
 
-# Función para validar que el NIT contenga solo dígitos
+# Función para validar que el NIT contenga solo dígitos (no comprueba dígito de verificación)
 def EsNitValido(pValor):
     oValor = pValor.strip()
     return bool(oValor) and oValor.isdigit()
+
+
+def RegistrarNitsInvalidosEnArchivo(pInvalidos, pOrigen="Consulta masiva"):
+    if not pInvalidos:
+        return
+    oRuta = oArchivoNitsErrores
+    oMarca = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    oLineas = [
+        f"# {oMarca} — {pOrigen}",
+        "# Criterio: solo dígitos; no se valida dígito de verificación.",
+    ]
+    for oItem in pInvalidos:
+        oLineas.append(
+            f"Línea {oItem['linea']}: «{oItem['dato']}» — no es numérico (se omitió)"
+        )
+    oLineas.append("")
+    try:
+        oEncabezado = (
+            "# NIT o líneas rechazadas al cargar consulta masiva\n"
+            "# Formato: línea del texto, dato leído, motivo\n\n"
+        )
+        if not oRuta.is_file() or oRuta.stat().st_size == 0:
+            oRuta.write_text(oEncabezado, encoding="utf-8")
+        with oRuta.open("a", encoding="utf-8") as oArchivo:
+            oArchivo.write("\n".join(oLineas) + "\n")
+        NotificarProgreso(
+            f"{len(pInvalidos)} línea(s) no numérica(s) registradas en {oArchivoNitsErrores.name}"
+        )
+    except OSError as oError:
+        RegistrarLog(
+            f"No se pudo escribir {oArchivoNitsErrores}: {oError}",
+            pOrigen,
+            "AVISO",
+        )
 
 # Función para validar líneas de texto con NIT, quitar duplicados y separar inválidos
 def CargarNitsDesdeTexto(pTexto):
@@ -1815,6 +1850,7 @@ def ProcesarConsultasMasivas(pTextoNits=None):
             RegistrarError(oMensaje, "Consulta masiva")
             return
 
+    RegistrarNitsInvalidosEnArchivo(oInvalidos)
     for oItem in oInvalidos:
         oMensaje = (
             f"NIT inválido (línea {oItem['linea']}): '{oItem['dato']}' — solo se permiten números"
