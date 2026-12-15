@@ -15,3 +15,6 @@ NitErrores.txt
 
 # Mensaje de commit que prepara el agente (Commit-Pendiente-Si-Hay.ps1)
 git-commit-msg.txt
+
+# Respaldo temporal al publicar (CheckForUpdates.txt local del desarrollador)
+App/PS/.checkforupdates_local.bak

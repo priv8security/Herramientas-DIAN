@@ -39,8 +39,8 @@ La base `App\DB\TercerosDIAN.db` no viene del repo. Reinstalar conserva `.env` y
 
 En cada cliente:
 
-1. Publicas en GitHub `CheckForUpdates.txt` con `UPDATE|vX.Y.Z` y haces `git push`.
-2. El usuario ejecuta `ConsultaTerceros.bat` o `Check.bat`, o el programa pregunta al abrir si hay actualización.
+1. Al publicar con **`Publicar-Main.bat`** (o el flujo de desarrollo equivalente) se sube `CheckForUpdates.txt` con `UPDATE|vX.Y.Z` (versión automática).
+2. Al abrir **`ConsultaTerceros.bat`**, el programa hace `git fetch` y muestra **«Nueva versión disponible»**; el usuario elige si descarga desde GitHub.
 
 Se sincroniza el repo con git. **No se sustituye**:
 
@@ -104,13 +104,17 @@ El repo incluye **`.env`**, **`App/DB/TercerosDIAN.db`** y rutas en **`App/PS/as
 - **`UPDATE|v*`** — hay versión publicada; si el commit local difiere del remoto, se sincroniza.
 - **`OK|v1.0.0`** — no se ofrece actualización por este canal.
 
-Al publicar:
+Al publicar (desarrollador):
 
-```bash
+1. Deja el mensaje de commit en `git-commit-msg.txt` (o déjalo vacío: se genera uno al publicar la señal).
+2. Ejecuta **`Publicar-Main.bat`**: incrementa el parche en `UPDATE|v*`, commit (incluye la señal), `git push` y restaura tu `CheckForUpdates.txt` local.
+
+```powershell
+# O manualmente, sin Publicar-Main.bat:
 # CheckForUpdates.txt en el repo → UPDATE|v1.0.1
 git add -A
 git commit -m "Versión 1.0.1"
-git push
+git push origin main
 ```
 
 ### Preferencias locales (opcional en cada PC)

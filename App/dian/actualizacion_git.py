@@ -494,15 +494,19 @@ def VerificarYActualizarSiAplica(
         else "Hay cambios en el repositorio remoto."
     )
     oMensaje = (
-        f"Git — CheckForUpdates.txt: UPDATE|v{oVersionPublicada or oVersion}\n"
+        f"Hay una nueva versión de Herramientas DIAN (v{oVersionPublicada or oVersion}).\n\n"
         f"{oDetalleVersion}\n\n"
-        f"Se sincronizará el proyecto con git (origin/{oBranch}).\n"
-        "Se actualizarán todos los archivos del repo; solo se conserva tu CheckForUpdates.txt local (SI / versión).\n\n"
-        "¿Actualizar ahora?"
+        "¿Descargar e instalar ahora?\n"
+        f"Se sincronizará el proyecto con GitHub (origin/{oBranch}).\n"
+        "Se conservan tu .env, la base de datos, NITConsulta.txt y tu CheckForUpdates.txt local."
     )
     if pForzarPregunta:
-        oPreguntar = PreguntarVentana if pUsarVentana else PreguntarConsola
-        if not oPreguntar(oMensaje):
+        oTitulo = "Nueva versión disponible"
+        if pUsarVentana:
+            oAcepta = PreguntarVentana(oMensaje, pTitulo=oTitulo)
+        else:
+            oAcepta = PreguntarConsola(oMensaje)
+        if not oAcepta:
             return {"actualizado": False, "motivo": "cancelado", "version": oVersion}
 
     try:

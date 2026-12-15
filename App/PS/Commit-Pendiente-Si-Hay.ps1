@@ -1,5 +1,6 @@
 ﻿# Si existe git-commit-msg.txt en la raíz del repo, hace add (sin .env local) y commit.
-# Lo invoca Publicar-Main.bat antes de push.
+# Lo invoca Publicar-Main.bat antes de push. Con -Publicar incluye CheckForUpdates.txt.
+param([switch]$Publicar)
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "_Rutas.ps1")
 $oRaiz = $script:DianRaiz
@@ -13,7 +14,11 @@ if (-not (Test-Path -LiteralPath $oGit)) {
 if (-not (Test-Path -LiteralPath $oMsg)) { exit 0 }
 Set-Location -LiteralPath $oRaiz
 & $oGit add -A
-& $oGit reset HEAD -- .env CheckForUpdates.txt git-commit-msg.txt 2>$null | Out-Null
+$oExcluir = @(".env", "git-commit-msg.txt")
+if (-not $Publicar) {
+    $oExcluir += "CheckForUpdates.txt"
+}
+& $oGit reset HEAD -- @oExcluir 2>$null | Out-Null
 & $oGit diff --cached --quiet
 if ($LASTEXITCODE -eq 0) {
     Remove-Item -LiteralPath $oMsg -Force -ErrorAction SilentlyContinue
