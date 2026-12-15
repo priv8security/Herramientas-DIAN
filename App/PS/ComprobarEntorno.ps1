@@ -151,7 +151,16 @@ function Buscar-InterpretePythonFallback {
     return $null
 }
 
+$oArgsElevacion = @()
+if ($ModoConsola) {
+    $oArgsElevacion += "-ModoConsola"
+}
+Relanzar-ScriptComoAdministradorSiHaceFalta -MarcadorEnv "DIAN_CHECK_ELEVADO" -ArgumentosExtra $oArgsElevacion
+
 Escribir-Titulo "Herramientas DIAN — comprobación e instalación"
+if (Test-SesionAdministrador) {
+    Write-Host "Sesión con permisos de administrador (UAC)."
+}
 Write-Host "Carpeta del proyecto: $oRaiz"
 
 Escribir-Titulo "1. Archivos del proyecto"
@@ -290,6 +299,7 @@ Escribir-Titulo "5. Caché opcional sin internet (wheels pip)"
 Write-Host "Los wheels son copias locales de requests/pywin32 para instalar pip sin internet en otro PC."
 Write-Host "No son obligatorios para usar el programa en este equipo."
 Write-Host ""
+New-Item -ItemType Directory -Force -Path $oCacheRaiz | Out-Null
 New-Item -ItemType Directory -Force -Path $oCacheRuedas | Out-Null
 
 if ($oPython -and (Test-Path -LiteralPath $oRequirements)) {
