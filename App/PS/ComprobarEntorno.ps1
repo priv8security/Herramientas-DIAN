@@ -238,7 +238,7 @@ $oScriptGit = Join-Path $PSScriptRoot "AsegurarGit.ps1"
 if (-not (Test-Path -LiteralPath $oScriptGit)) {
     Reportar-Estado "AsegurarGit.ps1" $false
 } else {
-    $oCodGit = Invocar-ScriptPowerShellHijo -RutaScript $oScriptGit -ArgumentosExtra @("-ModoConsola")
+    $oCodGit = Invocar-ScriptPowerShellHijo -RutaScript $oScriptGit -ArgumentosExtra @("-SinPausa")
     Actualizar-PathSesion
     $oGitFinal = Buscar-GitEnSistema
     if ($oGitFinal) {

@@ -1,6 +1,7 @@
 ﻿# Git: delega en Install.ps1 (-SoloGit). La lógica vive solo en Install.ps1.
 param(
-    [switch]$ModoConsola
+    [switch]$ModoConsola,
+    [switch]$SinPausa
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,6 +29,9 @@ $oArgs = @(
 )
 if ($ModoConsola) {
     $oArgs += "-ModoConsola"
+}
+if ($SinPausa) {
+    $oArgs += "-SinPausa"
 }
 
 & $oPs @oArgs

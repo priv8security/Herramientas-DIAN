@@ -4,7 +4,8 @@
 param(
     [switch]$ModoConsola,
     [switch]$SinConfirmacion,
-    [switch]$SoloGit
+    [switch]$SoloGit,
+    [switch]$SinPausa
 )
 
 $ErrorActionPreference = "Stop"
@@ -125,6 +126,7 @@ function Relanzar-ConBypassSiHaceFalta {
     if ($ModoConsola) { $oArgs += "-ModoConsola" }
     if ($SinConfirmacion) { $oArgs += "-SinConfirmacion" }
     if ($SoloGit) { $oArgs += "-SoloGit" }
+    if ($SinPausa) { $oArgs += "-SinPausa" }
     $oProc = Start-Process -FilePath $oPs -ArgumentList $oArgs -Wait -PassThru
     exit $(if ($null -ne $oProc.ExitCode) { $oProc.ExitCode } else { 0 })
 }
@@ -495,7 +497,7 @@ if ($SoloGit) {
         Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
         $script:oCodigoSalida = 1
     }
-    if ($ModoConsola) {
+    if ($ModoConsola -and -not $SinPausa) {
         Write-Host ""
         Read-Host "Pulse Enter para cerrar"
     }
