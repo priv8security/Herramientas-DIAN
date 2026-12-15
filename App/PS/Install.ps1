@@ -340,6 +340,23 @@ set "DIAN_GIT=$oGit"
 "@ | Set-Content -LiteralPath $oCmd -Encoding ASCII
 }
 
+function Eliminar-InstaladorArranque {
+    param([string]$CarpetaRaiz)
+    $oPs1Raiz = Join-Path $CarpetaRaiz "Install.ps1"
+    $oBatRaiz = Join-Path $CarpetaRaiz "Install.bat"
+    foreach ($oRuta in @($oPs1Raiz, $oBatRaiz)) {
+        if (-not (Test-Path -LiteralPath $oRuta)) { continue }
+        try {
+            Remove-Item -LiteralPath $oRuta -Force -ErrorAction Stop
+        } catch {
+            if ($oRuta -like "*.bat") {
+                $oCmd = 'ping 127.0.0.1 -n 2 >nul & del /f /q "' + $oRuta.Replace('"', '""') + '"'
+                Start-Process -FilePath "cmd.exe" -ArgumentList @("/c", $oCmd) -WindowStyle Hidden -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
 function Sincronizar-ProyectoEnCarpeta {
     param(
         [string]$GitExe,
@@ -413,8 +430,10 @@ try {
 
     Escribir-CmdRutasGit -GitExe $oGit -CarpetaPs $script:DianPs
 
+    Eliminar-InstaladorArranque -CarpetaRaiz $script:DianRaiz
+
     Escribir-Titulo "Listo"
-    Write-Host "Archivos descargados en esta carpeta." -ForegroundColor Green
+    Write-Host "Archivos descargados en esta carpeta (sin Install.bat ni Install.ps1 de arranque)." -ForegroundColor Green
     Write-Host ""
     Write-Host "Siguiente paso: ejecuta Check.bat (Python, librerías y .env) y luego ConsultaTerceros.bat."
 } catch {
@@ -424,10 +443,6 @@ try {
 }
 
 if ($ModoConsola) {
-    if ($script:oCodigoSalida -eq 0) {
-        Write-Host ""
-        Write-Host "Install.bat eliminará Install.ps1 y a sí mismo al cerrar." -ForegroundColor DarkGray
-    }
     Write-Host ""
     Read-Host "Pulse Enter para cerrar"
 } elseif ($script:oCodigoSalida -ne 0) {

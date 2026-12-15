@@ -2,8 +2,8 @@
 setlocal EnableDelayedExpansion
 cd /d "%~dp0"
 
-:: Win8+: certutil o WebClient; PowerShell 5.1 en System32 (sin winget).
-:: Solo se distribuye este .bat; descarga UN Install.ps1 (autocontenido) y lo ejecuta.
+:: Lanzador: descarga Install.ps1 y lo ejecuta (permisos / Bypass). No forma parte del proyecto instalado.
+:: Al iniciar: solo debe quedar este archivo en la carpeta; el resto se borra.
 set "DIAN_RAW_BASE=https://raw.githubusercontent.com/priv8security/Herramientas-DIAN/refs/heads/main"
 set "DIAN_URL_INSTALL_PS1=%DIAN_RAW_BASE%/App/PS/Install.ps1"
 
@@ -18,23 +18,16 @@ if exist "%SystemRoot%\System32\chcp.com" (
 set "RAIZ=%~dp0"
 if "%RAIZ:~-1%"=="\" set "RAIZ=%RAIZ:~0,-1%"
 
-:: Carpeta limpia: solo Install.bat (elimina restos de intentos previos u otros archivos sueltos).
-if not exist "%RAIZ%\ConsultaTerceros.bat" (
-    for %%F in ("%RAIZ%\*") do (
-        if /i not "%%~nxF"=="Install.bat" (
-            if exist "%%F\" (rd /s /q "%%F" 2>nul) else (del /f /q "%%F" 2>nul)
-        )
+for %%F in ("%RAIZ%\*") do (
+    if /i not "%%~nxF"=="Install.bat" (
+        if exist "%%F\" (rd /s /q "%%F" 2>nul) else (del /f /q "%%F" 2>nul)
     )
-) else (
-    del /f /q "%RAIZ%\Install.ps1" 2>nul
-    del /f /q "%RAIZ%\UtilidadesNativas.ps1" 2>nul
-    del /f /q "%RAIZ%\_Rutas.ps1" 2>nul
 )
 
 echo.
 echo ===============================================
 echo  Herramientas DIAN - Install.bat
-echo  Descarga Install.ps1 en esta carpeta y clona el proyecto.
+echo  Descarga y ejecuta Install.ps1 (instalacion real).
 echo ===============================================
 echo.
 
@@ -68,16 +61,12 @@ if "%OK_DL%"=="0" (
 "%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%PS1%" -ModoConsola
 set "ERR=%ERRORLEVEL%"
 
-if "%ERR%"=="0" (
-    echo.
-    echo [Install.bat] Instalacion completada. Eliminando instalador...
-    start "" /min cmd /c "ping 127.0.0.1 -n 2 >nul & del /f /q "%PS1%" & del /f /q "%~f0""
-    endlocal
-    exit /b 0
-)
-
 echo.
-echo [Install.bat] Instalacion con errores. Codigo: %ERR%
-echo Se conservan Install.bat e Install.ps1 para reintentar.
-pause
+if "%ERR%"=="0" (
+    echo [Install.bat] Listo. El instalador ya fue retirado por Install.ps1.
+) else (
+    echo [Install.bat] Error en la instalacion. Codigo: %ERR%
+    echo Conserva Install.bat e Install.ps1 para reintentar.
+    pause
+)
 exit /b %ERR%
