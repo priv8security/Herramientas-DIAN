@@ -1,0 +1,590 @@
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from dian.config_env import ConfigEnv
+
+oClaveRepoUrl = ConfigEnv.CLAVE_REPO_URL
+oClaveGitBranch = ConfigEnv.CLAVE_GIT_BRANCH
+oNombreCmdGit = "asegurar_git.cmd"
+oRutasPreservarEnCliente = (
+    "CheckForUpdates.txt",
+)
+oArchivosSoloDesarrollo = ("Publicar-Main.bat",)
+
+
+# Función para quitar archivos del repo que no deben quedar en instalaciones cliente
+def EliminarArchivosSoloDesarrollo(pRaiz):
+    oRaiz = Path(pRaiz).resolve()
+    for oNombre in oArchivosSoloDesarrollo:
+        oRuta = oRaiz / oNombre
+        if oRuta.is_file():
+            try:
+                oRuta.unlink()
+            except OSError:
+                pass
+
+
+# Función para la carpeta App/PS (scripts PowerShell y .cmd del instalador)
+def DirectorioPs(pDirectorioRaiz):
+    return Path(pDirectorioRaiz).resolve() / "App" / "PS"
+oNombreEstadoLocal = "version_local.json"
+oNombreArchivoActualizaciones = "CheckForUpdates.txt"
+oPrefijoComandoUpdate = "UPDATE"
+oPrefijoComandoOk = "OK"
+
+def os_sep():
+    return "\\" if sys.platform == "win32" else "/"
+
+
+# Función para cargar estado de la última versión aplicada
+def CargarEstadoLocal(pDirectorioApp):
+    oRuta = pDirectorioApp / oNombreEstadoLocal
+    if not oRuta.is_file():
+        return {}
+    try:
+        return json.loads(oRuta.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+# Función para guardar el estado tras una actualización correcta
+def GuardarEstadoLocal(pDirectorioApp, pVersion="", pCommit=""):
+    oRuta = pDirectorioApp / oNombreEstadoLocal
+    oDatos = {
+        "version": (pVersion or "").strip(),
+        "commit": (pCommit or "").strip(),
+    }
+    oRuta.write_text(json.dumps(oDatos, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+# Función para quitar el prefijo «v» de una etiqueta de versión
+def _VersionSinPrefijo(pTexto):
+    oTexto = (pTexto or "").strip()
+    if oTexto.lower().startswith("v"):
+        return oTexto[1:].strip()
+    return oTexto
+
+# Función para convertir una versión en tupla comparable (1.0.2 → (1, 0, 2))
+def NormalizarVersion(pTexto):
+    oLimpio = _VersionSinPrefijo(pTexto)
+    if not oLimpio:
+        return ()
+    oPartes = []
+    for oSegmento in oLimpio.split("."):
+        oSegmento = oSegmento.strip()
+        if oSegmento.isdigit():
+            oPartes.append(int(oSegmento))
+        else:
+            break
+    return tuple(oPartes)
+
+# Función para parsear una línea clickonce «COMANDO|vversión»
+def ParsearLineaClickOnce(pLinea):
+    oLinea = (pLinea or "").strip()
+    if not oLinea or oLinea.startswith("#"):
+        return None, None
+    if "|" not in oLinea:
+        return None, None
+    oComando, oVersion = oLinea.split("|", 1)
+    oComando = oComando.strip().upper()
+    oVersion = _VersionSinPrefijo(oVersion.strip())
+    if not oComando:
+        return None, None
+    return oComando, oVersion or None
+
+# Función para leer el primer comando|versión válido de un texto clickonce
+def ParsearTextoClickOnce(pTexto):
+    for oLinea in (pTexto or "").splitlines():
+        oComando, oVersion = ParsearLineaClickOnce(oLinea)
+        if oComando:
+            return oComando, oVersion
+    return None, None
+
+# Función para leer un archivo del árbol que acaba de traer git fetch (sin HTTP)
+def LeerTextoArchivoEnGit(pGit, pRaiz, pRevision, pRutaEnRepo):
+    oCode, oTexto, _ = EjecutarGit(pGit, ["show", f"{pRevision}:{pRutaEnRepo}"], pRaiz)
+    if oCode != 0:
+        return None
+    return oTexto
+
+
+# Función para interpretar CheckForUpdates.txt: UPDATE|v* indica versión publicada
+def LeerSenalActualizacionRemota(pTexto):
+    oComando, oVersion = ParsearTextoClickOnce(pTexto)
+    if oComando == oPrefijoComandoUpdate and oVersion:
+        return True, oVersion
+    if oComando == oPrefijoComandoOk:
+        return False, oVersion
+    return False, None
+
+# Función para la ruta del archivo local CheckForUpdates.txt
+def RutaArchivoActualizacionesLocal(pDirectorioRaiz):
+    return Path(pDirectorioRaiz).resolve() / oNombreArchivoActualizaciones
+
+
+# Función para leer CheckForUpdates.txt local (SI = instalar sin preguntar; versión instalada)
+def LeerConfigClickOnce(pDirectorioRaiz):
+    oRuta = RutaArchivoActualizacionesLocal(pDirectorioRaiz)
+    if not oRuta.is_file():
+        return False, None
+    try:
+        oTexto = oRuta.read_text(encoding="utf-8")
+    except OSError:
+        return False, None
+    oLineas = [oLinea.strip() for oLinea in oTexto.splitlines() if oLinea.strip() and not oLinea.startswith("#")]
+    if not oLineas:
+        return False, None
+
+    oAuto = False
+    oVersion = None
+    for oLinea in oLineas:
+        oComando, oVer = ParsearLineaClickOnce(oLinea)
+        if oComando in (oPrefijoComandoUpdate, oPrefijoComandoOk) and oVer:
+            oVersion = oVer
+            continue
+        oMayus = oLinea.upper()
+        if oMayus == "SI" or oMayus.startswith("SI "):
+            oAuto = True
+            if oMayus.startswith("SI ") and len(oLinea.split(None, 1)) > 1:
+                oVersion = _VersionSinPrefijo(oLinea.split(None, 1)[1].strip())
+        elif not oVersion and oLinea.lower().startswith("v"):
+            oVersion = _VersionSinPrefijo(oLinea)
+        elif not oVersion and all(oCar.isdigit() or oCar == "." for oCar in oLinea):
+            oVersion = oLinea
+
+    return oAuto, oVersion or None
+
+# Función para leer la versión instalada (local clickonce o version_local.json)
+def VersionInstaladaLocal(pDirectorioRaiz, pDirectorioApp):
+    _, oVersionClick = LeerConfigClickOnce(pDirectorioRaiz)
+    if oVersionClick:
+        return oVersionClick
+    oEstado = CargarEstadoLocal(pDirectorioApp)
+    oDesdeEstado = (oEstado.get("version") or "").strip()
+    if oDesdeEstado:
+        return _VersionSinPrefijo(oDesdeEstado)
+    return None
+
+# Función para guardar en CheckForUpdates.txt local la versión tras actualizar (conserva SI si existía)
+def GuardarVersionClickOnce(pDirectorioRaiz, pVersion):
+    oRuta = RutaArchivoActualizacionesLocal(pDirectorioRaiz)
+    oAuto, _ = LeerConfigClickOnce(pDirectorioRaiz)
+    oVer = _VersionSinPrefijo(pVersion)
+    if not oVer:
+        return
+    if oAuto:
+        oTexto = f"SI\nv{oVer}\n"
+    else:
+        oTexto = f"v{oVer}\n"
+    try:
+        oRuta.write_text(oTexto, encoding="utf-8")
+    except OSError:
+        pass
+
+# Función para preguntar actualización en consola
+def PreguntarConsola(pTexto):
+    oR = input(f"{pTexto} (s/n): ").strip().lower()
+    return oR in ("s", "si", "sí", "y", "yes")
+
+# Función para preguntar actualización con ventana (si hay tkinter)
+def PreguntarVentana(pTexto, pTitulo="Actualización disponible"):
+    try:
+        import tkinter as tk
+        from tkinter import messagebox
+
+        oRaiz = tk.Tk()
+        oRaiz.withdraw()
+        oRaiz.attributes("-topmost", True)
+        oSi = messagebox.askyesno(pTitulo, pTexto)
+        oRaiz.destroy()
+        return oSi
+    except Exception:
+        return PreguntarConsola(pTexto)
+
+# Función para localizar git.exe (asegurar_git.cmd o PATH)
+def ResolverGitExe(pDirectorioRaiz):
+    oCmd = DirectorioPs(pDirectorioRaiz) / oNombreCmdGit
+    if oCmd.is_file():
+        try:
+            for oLinea in oCmd.read_text(encoding="utf-8", errors="ignore").splitlines():
+                oLinea = oLinea.strip()
+                if oLinea.upper().startswith("SET ") and "DIAN_GIT=" in oLinea.upper():
+                    oValor = oLinea.split("=", 1)[1].strip().strip('"')
+                    if oValor and Path(oValor).is_file():
+                        return oValor
+        except OSError:
+            pass
+    oDesdePath = shutil.which("git")
+    return oDesdePath
+
+
+# Función para ejecutar git y devolver (código, stdout, stderr)
+def EjecutarGit(pEjecutable, pArgumentos, pDirectorio, pTimeout=180):
+    oComando = [pEjecutable, *pArgumentos]
+    oFlags = {}
+    if sys.platform == "win32" and hasattr(subprocess, "CREATE_NO_WINDOW"):
+        oFlags["creationflags"] = subprocess.CREATE_NO_WINDOW
+    oProc = subprocess.run(
+        oComando,
+        cwd=str(pDirectorio),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=pTimeout,
+        **oFlags,
+    )
+    return oProc.returncode, (oProc.stdout or "").strip(), (oProc.stderr or "").strip()
+
+
+# Función para leer repo HTTPS y rama desde .env
+def RepoYBranchDesdeConfig(pEnv):
+    oRepo = (pEnv.get(oClaveRepoUrl) or "").strip().rstrip("/")
+    oBranch = (pEnv.get(oClaveGitBranch) or "").strip() or "main"
+    return oRepo, oBranch
+
+
+# Función para asegurar remote origin apuntando al repo publicado
+def AsegurarRemoteGit(pGit, pRaiz, pRepoUrl):
+    oCode, oUrl, _ = EjecutarGit(pGit, ["remote", "get-url", "origin"], pRaiz)
+    if oCode != 0:
+        return EjecutarGit(pGit, ["remote", "add", "origin", pRepoUrl], pRaiz)[0]
+    if oUrl.rstrip("/").lower() != pRepoUrl.rstrip("/").lower():
+        return EjecutarGit(pGit, ["remote", "set-url", "origin", pRepoUrl], pRaiz)[0]
+    return 0
+
+
+# Función para copiar a temporal preferencias locales antes de git reset
+def RespaldarArchivosCliente(pRaiz):
+    oRespaldos = {}
+    for oRel in oRutasPreservarEnCliente:
+        oRuta = pRaiz / oRel.replace("/", os_sep())
+        if not oRuta.is_file():
+            continue
+        with tempfile.NamedTemporaryFile(delete=False, suffix=oRuta.suffix or ".bak") as oTmp:
+            oRutaTmp = Path(oTmp.name)
+        shutil.copy2(oRuta, oRutaTmp)
+        oRespaldos[oRel] = oRutaTmp
+    return oRespaldos
+
+
+# Función para devolver al disco los respaldos tras un git reset
+def RestaurarArchivosCliente(pRaiz, pRespaldos):
+    for oRel, oTemporal in pRespaldos.items():
+        if not oTemporal.is_file():
+            continue
+        oDestino = pRaiz / oRel.replace("/", os_sep())
+        oDestino.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(oTemporal, oDestino)
+        try:
+            oTemporal.unlink()
+        except OSError:
+            pass
+
+
+# Función para git fetch y comparar HEAD con el remoto
+def EjecutarFetchRemoto(pRaiz, pRepoUrl, pBranch, pGit):
+    if not pGit:
+        raise RuntimeError("Git no está instalado ni configurado (ejecuta Check.bat).")
+
+    pRaiz = Path(pRaiz).resolve()
+    if not (pRaiz / ".git").is_dir():
+        oCode, _, oErr = EjecutarGit(pGit, ["init"], pRaiz)
+        if oCode != 0:
+            raise RuntimeError(oErr or "git init falló")
+
+    oCode = AsegurarRemoteGit(pGit, pRaiz, pRepoUrl)
+    if oCode != 0:
+        raise RuntimeError("No se pudo configurar git remote origin")
+
+    oCode, _, oErr = EjecutarGit(
+        pGit,
+        ["fetch", "--depth", "1", "origin", pBranch],
+        pRaiz,
+    )
+    if oCode != 0:
+        raise RuntimeError(oErr or f"git fetch origin {pBranch} falló")
+
+    oCode, oFetch, _ = EjecutarGit(pGit, ["rev-parse", "FETCH_HEAD"], pRaiz)
+    if oCode != 0 or not oFetch:
+        raise RuntimeError("No se pudo leer FETCH_HEAD tras fetch")
+
+    oCode, oHead, _ = EjecutarGit(pGit, ["rev-parse", "HEAD"], pRaiz)
+    oHead = oHead if oCode == 0 else ""
+
+    return {
+        "cambio": oHead != oFetch,
+        "commit": oFetch,
+        "head": oHead,
+    }
+
+
+# Función para alinear el árbol de trabajo con el remoto (conserva CheckForUpdates.txt local)
+def SincronizarConGit(pRaiz, pRepoUrl, pBranch, pGit, pAplicarCambios):
+    oFetchInfo = EjecutarFetchRemoto(pRaiz, pRepoUrl, pBranch, pGit)
+    oFetch = oFetchInfo["commit"]
+
+    if not oFetchInfo["cambio"]:
+        return {"cambio": False, "commit": oFetch}
+
+    if not pAplicarCambios:
+        return {"cambio": True, "commit": oFetch}
+
+    pRaiz = Path(pRaiz).resolve()
+
+    oRespaldos = RespaldarArchivosCliente(pRaiz)
+    try:
+        oCode, _, oErr = EjecutarGit(pGit, ["checkout", "-B", pBranch, "FETCH_HEAD"], pRaiz)
+        if oCode != 0:
+            raise RuntimeError(oErr or "git checkout falló")
+        oCode, _, oErr = EjecutarGit(pGit, ["reset", "--hard", pBranch], pRaiz)
+        if oCode != 0:
+            raise RuntimeError(oErr or "git reset --hard falló")
+    finally:
+        RestaurarArchivosCliente(pRaiz, oRespaldos)
+
+    EliminarArchivosSoloDesarrollo(pRaiz)
+
+    oCode, oCommit, _ = EjecutarGit(pGit, ["rev-parse", "HEAD"], pRaiz)
+    if oCode != 0:
+        oCommit = oFetch
+    return {"cambio": True, "commit": oCommit}
+
+
+# Función para la primera descarga (o alinear carpeta sin .git) sin exigir UPDATE| en CheckForUpdates.txt
+def InstalarDesdeGitRemoto(
+    pDirectorioRaiz,
+    pUsarVentana=False,
+    pForzarPregunta=False,
+):
+    pDirectorioRaiz = Path(pDirectorioRaiz).resolve()
+    oDirectorioPs = DirectorioPs(pDirectorioRaiz)
+    oEnv = ConfigEnv.leer_raiz(pDirectorioRaiz)
+    oRepoUrl, oBranch = RepoYBranchDesdeConfig(oEnv)
+    if not oRepoUrl:
+        return {"actualizado": False, "motivo": "sin_url_repo"}
+
+    oGit = ResolverGitExe(pDirectorioRaiz)
+    if not oGit:
+        return {"actualizado": False, "motivo": "sin_git"}
+
+    try:
+        oPrevio = SincronizarConGit(
+            pDirectorioRaiz,
+            oRepoUrl,
+            oBranch,
+            oGit,
+            pAplicarCambios=False,
+        )
+    except Exception as oError:
+        return {"actualizado": False, "motivo": "error_git", "error": str(oError)}
+
+    if not oPrevio.get("cambio"):
+        return {
+            "actualizado": False,
+            "motivo": "al_dia",
+            "commit": oPrevio.get("commit"),
+            "instalacion": True,
+        }
+
+    oMensaje = (
+        f"Se descargará la versión actual del programa desde git (origin/{oBranch}).\n\n"
+        "Se descargará todo lo publicado en el repo (incluye .env y base SQLite del remoto).\n\n"
+        "¿Continuar?"
+    )
+    if pForzarPregunta:
+        oPreguntar = PreguntarVentana if pUsarVentana else PreguntarConsola
+        if not oPreguntar(oMensaje):
+            return {"actualizado": False, "motivo": "cancelado", "instalacion": True}
+
+    try:
+        oSync = SincronizarConGit(
+            pDirectorioRaiz,
+            oRepoUrl,
+            oBranch,
+            oGit,
+            pAplicarCambios=True,
+        )
+    except Exception as oError:
+        return {
+            "actualizado": False,
+            "motivo": "error_git",
+            "error": str(oError),
+            "instalacion": True,
+        }
+
+    GuardarEstadoLocal(oDirectorioPs, pCommit=oSync.get("commit", ""))
+    return {
+        "actualizado": bool(oSync.get("cambio")),
+        "motivo": "instalacion_git" if oSync.get("cambio") else "al_dia",
+        "commit": oSync.get("commit"),
+        "instalacion": True,
+    }
+
+
+# Función principal: git fetch + CheckForUpdates.txt del remoto + sincronización
+def VerificarYActualizarSiAplica(
+    pDirectorioRaiz,
+    pUsarVentana=False,
+    pForzarPregunta=True,
+):
+    pDirectorioRaiz = Path(pDirectorioRaiz).resolve()
+    oDirectorioPs = DirectorioPs(pDirectorioRaiz)
+    oEnv = ConfigEnv.leer_raiz(pDirectorioRaiz)
+    oRepoUrl, oBranch = RepoYBranchDesdeConfig(oEnv)
+    oAutoActualizar, _ = LeerConfigClickOnce(pDirectorioRaiz)
+    if oAutoActualizar and pForzarPregunta:
+        pForzarPregunta = False
+
+    if not oRepoUrl:
+        return {"actualizado": False, "motivo": "sin_url_repo"}
+
+    oGit = ResolverGitExe(pDirectorioRaiz)
+    if not oGit:
+        return {"actualizado": False, "motivo": "sin_git"}
+
+    try:
+        oPrevio = EjecutarFetchRemoto(pDirectorioRaiz, oRepoUrl, oBranch, oGit)
+    except Exception as oError:
+        return {"actualizado": False, "motivo": "error_git", "error": str(oError)}
+
+    oTextoSenal = LeerTextoArchivoEnGit(
+        oGit,
+        pDirectorioRaiz,
+        "FETCH_HEAD",
+        oNombreArchivoActualizaciones,
+    )
+    if not oTextoSenal:
+        return {"actualizado": False, "motivo": "sin_check_for_updates_remoto"}
+
+    oHaySenal, oVersionPublicada = LeerSenalActualizacionRemota(oTextoSenal)
+    if not oHaySenal:
+        return {
+            "actualizado": False,
+            "motivo": "sin_senal_update",
+            "version": oVersionPublicada,
+            "auto_actualizar": oAutoActualizar,
+        }
+
+    oEstado = CargarEstadoLocal(oDirectorioPs)
+    oVersionLocal = VersionInstaladaLocal(pDirectorioRaiz, oDirectorioPs)
+    oCommitEstado = (oEstado.get("commit") or "").strip()
+    oVersion = oVersionPublicada or "?"
+    oMismaVersion = (
+        oVersionLocal
+        and oVersionPublicada
+        and NormalizarVersion(oVersionLocal) == NormalizarVersion(oVersionPublicada)
+    )
+    if not oPrevio.get("cambio") and (oMismaVersion or oCommitEstado == oPrevio.get("commit")):
+        if oVersionPublicada:
+            GuardarVersionClickOnce(pDirectorioRaiz, oVersionPublicada)
+        return {
+            "actualizado": False,
+            "motivo": "al_dia",
+            "version": oVersionPublicada,
+            "auto_actualizar": oAutoActualizar,
+            "commit": oPrevio.get("commit"),
+        }
+
+    oDetalleVersion = (
+        f"Publicada: v{oVersionPublicada}\nInstalada: v{oVersionLocal or '?'}"
+        if oVersionPublicada
+        else "Hay cambios en el repositorio remoto."
+    )
+    oMensaje = (
+        f"Git — CheckForUpdates.txt: UPDATE|v{oVersionPublicada or oVersion}\n"
+        f"{oDetalleVersion}\n\n"
+        f"Se sincronizará el proyecto con git (origin/{oBranch}).\n"
+        "Se actualizarán todos los archivos del repo; solo se conserva tu CheckForUpdates.txt local (SI / versión).\n\n"
+        "¿Actualizar ahora?"
+    )
+    if pForzarPregunta:
+        oPreguntar = PreguntarVentana if pUsarVentana else PreguntarConsola
+        if not oPreguntar(oMensaje):
+            return {"actualizado": False, "motivo": "cancelado", "version": oVersion}
+
+    try:
+        oSync = SincronizarConGit(
+            pDirectorioRaiz,
+            oRepoUrl,
+            oBranch,
+            oGit,
+            pAplicarCambios=True,
+        )
+    except Exception as oError:
+        return {
+            "actualizado": False,
+            "motivo": "error_git",
+            "error": str(oError),
+            "version": oVersion,
+        }
+
+    if not oSync.get("cambio"):
+        GuardarEstadoLocal(oDirectorioPs, pVersion=oVersionPublicada, pCommit=oSync.get("commit", ""))
+        GuardarVersionClickOnce(pDirectorioRaiz, oVersionPublicada)
+        return {
+            "actualizado": False,
+            "motivo": "al_dia",
+            "version": oVersionPublicada,
+            "auto_actualizar": oAutoActualizar,
+        }
+
+    GuardarEstadoLocal(oDirectorioPs, pVersion=oVersionPublicada, pCommit=oSync.get("commit", ""))
+    GuardarVersionClickOnce(pDirectorioRaiz, oVersionPublicada)
+    return {
+        "actualizado": True,
+        "version": oVersionPublicada,
+        "commit": oSync.get("commit"),
+        "auto_actualizar": oAutoActualizar,
+    }
+
+# Función para informar resultado en consola con colores simples
+def InformarResultadoActualizacion(pResultado):
+    oMotivo = pResultado.get("motivo", "")
+    if pResultado.get("actualizado"):
+        oLinea = f"Actualización aplicada — versión {pResultado.get('version', '')}."
+        if pResultado.get("commit"):
+            oLinea += f" Commit {str(pResultado.get('commit'))[:12]}."
+        print(oLinea)
+        return
+    if oMotivo == "al_dia":
+        if pResultado.get("instalacion"):
+            print("Proyecto al día con origin (instalación inicial).")
+        elif pResultado.get("version"):
+            print(f"Versión {pResultado.get('version')} (al día con origin).")
+        return
+    if oMotivo == "instalacion_git" and pResultado.get("actualizado"):
+        print("Instalación desde git completada.")
+        if pResultado.get("commit"):
+            print(f"  Commit {str(pResultado.get('commit'))[:12]}.")
+        return
+    if oMotivo == "sin_url_repo":
+        print("Falta DIAN_GIT_REPO_URL en .env.", file=sys.stderr)
+        return
+    if oMotivo == "sin_check_for_updates_remoto":
+        print(
+            f"No está {oNombreArchivoActualizaciones} en el commit remoto (git show FETCH_HEAD).",
+            file=sys.stderr,
+        )
+        return
+    if oMotivo == "sin_git":
+        print("Git no está disponible. Ejecuta Check.bat para instalarlo.", file=sys.stderr)
+        return
+    if oMotivo == "sin_senal_update":
+        if pResultado.get("version"):
+            print(
+                f"En origin, {oNombreArchivoActualizaciones} no pide actualizar "
+                f"(sin UPDATE|v*). Versión indicada: v{pResultado.get('version')}."
+            )
+        else:
+            print(
+                f"En origin, {oNombreArchivoActualizaciones} no tiene señal UPDATE|v*.",
+            )
+        return
+    if oMotivo == "cancelado":
+        print("Actualización cancelada.")
+        return
+    oError = pResultado.get("error", oMotivo)
+    print(f"No se pudo actualizar: {oError}", file=sys.stderr)

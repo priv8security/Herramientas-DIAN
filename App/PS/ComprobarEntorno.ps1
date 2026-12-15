@@ -5,6 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "_Rutas.ps1")
+. (Join-Path $PSScriptRoot "_ConfigEntorno.ps1")
 . (Join-Path $PSScriptRoot "UtilidadesNativas.ps1")
 $oRaiz = $script:DianRaiz
 $oApp = $script:DianApp
@@ -15,13 +16,13 @@ $oEnvEjemplo = Join-Path $oRaiz ".env.example"
 $oCmdEntorno = Join-Path $PSScriptRoot "asegurar_entorno.cmd"
 $oCacheRaiz = Join-Path $PSScriptRoot "CacheInstaladores"
 $oCacheRuedas = Join-Path $oCacheRaiz "wheels"
-$oVersionPython = "3.13.11"
-$oUrlInstaladorPython = "https://www.python.org/ftp/python/$oVersionPython/python-$oVersionPython-amd64.exe"
-$oInstaladorCache = Join-Path $oCacheRaiz "python-$oVersionPython-amd64.exe"
-$oVersionGit = "2.47.1.2"
-$oTagGit = "v2.47.1.windows.2"
-$oInstaladorGitCache = Join-Path $oCacheRaiz "Git-$oVersionGit-64-bit.exe"
-$oUrlInstaladorGit = "https://github.com/git-for-windows/git/releases/download/$oTagGit/Git-$oVersionGit-64-bit.exe"
+$oVersionPython = $script:DianVersionPython
+$oUrlInstaladorPython = $script:DianUrlInstaladorPython
+$oInstaladorCache = Join-Path $oCacheRaiz $script:DianNombreInstaladorPython
+$oVersionGit = $script:DianVersionGit
+$oTagGit = $script:DianTagGit
+$oInstaladorGitCache = Join-Path $oCacheRaiz $script:DianNombreInstaladorGit
+$oUrlInstaladorGit = $script:DianUrlInstaladorGit
 $oCmdGit = Join-Path $PSScriptRoot "asegurar_git.cmd"
 
 $script:oFallos = 0

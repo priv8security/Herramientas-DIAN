@@ -13,32 +13,13 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-# Función para habilitar colores ANSI en la consola de Windows
-def HabilitarColorConsola():
-    if sys.platform != "win32":
-        return
-    try:
-        import ctypes
-
-        oKernel = ctypes.windll.kernel32
-        oSalida = oKernel.GetStdHandle(-11)
-        oModo = ctypes.c_ulong()
-        oKernel.GetConsoleMode(oSalida, ctypes.byref(oModo))
-        oKernel.SetConsoleMode(oSalida, oModo.value | 4)
-    except (AttributeError, OSError, ValueError):
-        pass
-
-# Función para imprimir texto en rojo en consola
-def ImprimirRojo(pTexto):
-    print(f"\033[91m{pTexto}\033[0m")
-
-# Función para imprimir texto en verde en consola
-def ImprimirVerde(pTexto):
-    print(f"\033[92m{pTexto}\033[0m")
-
-# Función para imprimir texto en amarillo en consola
-def ImprimirAmarillo(pTexto):
-    print(f"\033[93m{pTexto}\033[0m")
+from dian.config_env import ConfigEnv
+from dian.consola import (
+    HabilitarColorConsola,
+    ImprimirAmarillo,
+    ImprimirRojo,
+    ImprimirVerde,
+)
 
 oPasosConfianzaVba = [
     "Abre Excel (sin necesidad de tener un libro abierto).",
@@ -79,29 +60,11 @@ _oCacheReemplazosCaracteres = None
 _oCacheReemplazosCaracteresMtime = None
 oDbTimeout = 30
 oProgresoInstalacion = None
-oClaveCarpetaAppEnv = "DIAN_CARPETA_APP"
+oClaveCarpetaAppEnv = ConfigEnv.CLAVE_CARPETA_APP
 
-# Función para leer variables desde un archivo .env (KEY=valor)
+
 def LeerArchivoEnv(pRutaArchivo):
-    oVariables = {}
-    if not pRutaArchivo.is_file():
-        return oVariables
-    try:
-        oTexto = pRutaArchivo.read_text(encoding="utf-8")
-    except OSError:
-        return oVariables
-    for oLinea in oTexto.splitlines():
-        oLinea = oLinea.strip()
-        if not oLinea or oLinea.startswith("#"):
-            continue
-        if "=" not in oLinea:
-            continue
-        oNombre, oValor = oLinea.split("=", 1)
-        oNombre = oNombre.strip()
-        oValor = oValor.strip().strip('"').strip("'")
-        if oNombre:
-            oVariables[oNombre] = oValor
-    return oVariables
+    return ConfigEnv.leer_archivo(pRutaArchivo)
 
 # Función para ubicar el .env (carpeta DIAN o App)
 def RutaArchivoEnv():
@@ -141,33 +104,8 @@ def AplicarCarpetaAppConfigurada(pCarpeta):
     oRutaScriptPy = oDirectorioApp / "ConsultaTerceros.py"
     oArchivoBasMacro = oDirectorioVbs / "consultar_tercero.bas"
 
-# Función para actualizar una clave en .env sin borrar el resto
 def ActualizarClaveEnEnv(pClave, pValor):
-    oRuta = RutaArchivoEnv()
-    oLineas = []
-    if oRuta.is_file():
-        try:
-            oLineas = oRuta.read_text(encoding="utf-8").splitlines()
-        except OSError:
-            oLineas = []
-    oNueva = f'{pClave}="{pValor}"' if " " in pValor else f"{pClave}={pValor}"
-    oReemplazado = False
-    oSalida = []
-    for oLinea in oLineas:
-        if oLinea.strip().startswith(f"{pClave}="):
-            oSalida.append(oNueva)
-            oReemplazado = True
-        else:
-            oSalida.append(oLinea)
-    if not oReemplazado:
-        if oSalida and oSalida[-1].strip():
-            oSalida.append("")
-        oSalida.append(oNueva)
-    try:
-        oRuta.parent.mkdir(parents=True, exist_ok=True)
-        oRuta.write_text("\n".join(oSalida) + "\n", encoding="utf-8")
-    except OSError:
-        pass
+    ConfigEnv.actualizar_clave(RutaArchivoEnv(), pClave, pValor)
 
 # Función para alinear DIAN_CARPETA_APP con la carpeta App real del proyecto
 def SincronizarDianCarpetaAppEnEnv():

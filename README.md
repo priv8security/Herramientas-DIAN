@@ -125,6 +125,18 @@ v1.0.0
 - **`SI`** — instalar sin preguntar cuando git detecte `UPDATE|v*` en origin.
 - Segunda línea — versión instalada en ese equipo (se actualiza sola tras descargar).
 
+## Código Python por tema (`App/dian/`)
+
+| Archivo | Tema |
+|---------|------|
+| `config_env.py` | Lectura/escritura `.env` (consulta + git) |
+| `consola.py` | Colores y mensajes en terminal |
+| `actualizacion_git.py` | `git fetch`, `CheckForUpdates.txt`, sincronizar repo |
+
+`ConsultaTerceros.py` y `actualizacion.py` son **entradas**; la lógica repetida vive en `dian/`.
+
+PowerShell: `_Rutas.ps1` (carpetas), `_ConfigEntorno.ps1` (versiones Python/Git), `UtilidadesNativas.ps1` (descargas).
+
 ## Mantener el proyecto limpio
 
 Este repositorio es **autónomo** (no comparte código con otros proyectos de `htdocs`).
