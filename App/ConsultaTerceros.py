@@ -166,6 +166,51 @@ def RegistrarLog(pMensaje, pOrigen="", pNivel="ERROR"):
 # Función para registrar un error en Log/
 def RegistrarError(pMensaje, pOrigen=""):
     RegistrarLog(pMensaje, pOrigen, "ERROR")
+    try:
+        from dian.reporte_errores import (
+            EncolarReporteErrorRemoto,
+            MarcarPreguntaContactoPendiente,
+        )
+
+        EncolarReporteErrorRemoto(
+            pMensaje,
+            pOrigen,
+            pDirectorioRaiz=oDirectorio,
+            pDirectorioApp=oDirectorioApp,
+            pDirectorioPs=oDirectorioPs,
+        )
+        MarcarPreguntaContactoPendiente(pMensaje, pOrigen)
+    except Exception:
+        pass
+
+
+def _PreguntarContactoTrasErrorGui():
+    try:
+        from dian.reporte_errores import ProcesarPreguntaContactoPendiente
+
+        ProcesarPreguntaContactoPendiente(oDirectorio, oDirectorioApp, oDirectorioPs)
+    except Exception:
+        pass
+
+
+def _InstalarCapturaErroresGlobal():
+    try:
+        from dian.reporte_errores import (
+            InstalarCapturaExcepcionesGlobales,
+            ProcesarPreguntaContactoPendiente,
+        )
+
+        InstalarCapturaExcepcionesGlobales(
+            RegistrarError,
+            lambda: ProcesarPreguntaContactoPendiente(
+                oDirectorio, oDirectorioApp, oDirectorioPs
+            ),
+        )
+    except Exception:
+        pass
+
+
+_InstalarCapturaErroresGlobal()
 
 # Función para informar el avance de la instalación (consola y ventana)
 def NotificarProgreso(pMensaje):
@@ -1408,6 +1453,12 @@ def MostrarMenuGui():
     oAnchoVentana = 720
     oAltoVentana = 580
     oVentana = tk.Tk()
+    try:
+        from dian.reporte_errores import RegistrarVentanaIncidentes
+
+        RegistrarVentanaIncidentes(oVentana)
+    except Exception:
+        pass
     oVentana.title("Herramientas DIAN — Consulta terceros")
     oVentana.minsize(560, 480)
     oVentana.geometry(f"{oAnchoVentana}x{oAltoVentana}")
@@ -1664,7 +1715,8 @@ def MostrarMenuGui():
                         EstablecerBotones(True)
                         oEstado.configure(text="Error.")
                         AnexarLog(f"Error: {oDato}")
-                        messagebox.showerror(pTitulo, oDato)
+                        messagebox.showerror(pTitulo, oDato, parent=oVentana)
+                        _PreguntarContactoTrasErrorGui()
                         return
             except queue.Empty:
                 pass
@@ -1698,6 +1750,7 @@ def MostrarMenuGui():
                 "No se completó. Revisa el registro del proceso.",
                 parent=oVentana,
             )
+            _PreguntarContactoTrasErrorGui()
 
         EjecutarTareaEnFondo(
             "Instalando macro",
@@ -2295,8 +2348,54 @@ def RevisarActualizacionAlInicio(pUsarVentana=False, pVentanaPadre=None):
     elif not pUsarVentana:
         actualizacion.InformarResultadoActualizacion(oResultado)
 
+
+def ProbarReporteError(pUsarGui=False):
+    """Simula un error: log, Telegram (PHP) y diálogo de WhatsApp (prueba manual)."""
+    AsegurarDependenciasPython()
+    oMensaje = (
+        "Prueba de reporte de error (Herramientas DIAN).\n"
+        "Si recibes este mensaje en Telegram, el envío remoto funciona."
+    )
+    RegistrarError(oMensaje, "prueba manual")
+    if pUsarGui:
+        import tkinter as tk
+        from tkinter import messagebox
+
+        oVentana = tk.Tk()
+        oVentana.title("Herramientas DIAN — prueba de error")
+        try:
+            from dian.reporte_errores import RegistrarVentanaIncidentes
+
+            RegistrarVentanaIncidentes(oVentana)
+        except Exception:
+            pass
+        messagebox.showerror(
+            "Prueba de error",
+            "Se simuló un fallo y se envió el detalle al soporte.\n\n"
+            "A continuación puedes probar el mensaje para dejar tu WhatsApp.",
+            parent=oVentana,
+        )
+        _PreguntarContactoTrasErrorGui()
+        oVentana.destroy()
+        return
+    _PreguntarContactoTrasErrorGui()
+    print(
+        "Prueba enviada. Revisa Telegram y el archivo en Log/. "
+        "Para el diálogo gráfico: python ConsultaTerceros.py --probar-error --gui",
+        flush=True,
+    )
+
+
 # Función para ejecutar desde línea de comandos (Excel, terminal)
 def EjecutarCli():
+    if "--probar-error" in sys.argv:
+        sys.argv.remove("--probar-error")
+        oUsarGui = "--gui" in sys.argv
+        if oUsarGui:
+            sys.argv.remove("--gui")
+        ProbarReporteError(oUsarGui)
+        return
+
     if "--gui" in sys.argv:
         sys.argv.remove("--gui")
         AsegurarDependenciasPython()
@@ -2356,10 +2455,12 @@ def EjecutarCli():
                 if isinstance(oError, requests.RequestException):
                     oMensaje = f"Error de conexión: {oError}"
                     RegistrarError(oMensaje, oOrigenCli)
+                    _PreguntarContactoTrasErrorGui()
                     print(oMensaje, file=sys.stderr)
                     sys.exit(2)
                 oMensaje = str(oError)
                 RegistrarError(f"{oMensaje}\n{traceback.format_exc()}", oOrigenCli)
+                _PreguntarContactoTrasErrorGui()
                 print(oMensaje, file=sys.stderr)
                 sys.exit(2)
             if oResultado.get("razon_social"):
@@ -2388,10 +2489,12 @@ def EjecutarCli():
                 if isinstance(oError, requests.RequestException):
                     oMensaje = f"Error de conexión: {oError}"
                     RegistrarError(oMensaje, "Forzar tercero")
+                    _PreguntarContactoTrasErrorGui()
                     print(oMensaje, file=sys.stderr)
                     sys.exit(2)
                 oMensaje = str(oError)
                 RegistrarError(f"{oMensaje}\n{traceback.format_exc()}", "Forzar tercero")
+                _PreguntarContactoTrasErrorGui()
                 print(oMensaje, file=sys.stderr)
                 sys.exit(2)
             if oResultado.get("razon_social"):
