@@ -21,6 +21,8 @@ if not exist "%PS1%" (
     exit /b 1
 )
 
+if /I "%~1"=="_run" goto EjecutarCheck
+
 net session >nul 2>&1
 if errorlevel 1 goto PedirUac
 
@@ -31,10 +33,17 @@ echo.
 echo ===============================================
 echo  Herramientas DIAN - Check.bat
 echo  Se pedira permiso de administrador UAC.
+echo  La comprobacion se abrira en una ventana nueva.
 echo ===============================================
 echo.
-"%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%PS_ELEVAR%" -RutaComprobar "%PS1%"
+"%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%PS_ELEVAR%" -RutaCheckBat "%~f0" -CarpetaRaiz "%DIAN_ROOT%"
 set "ERR=%ERRORLEVEL%"
+if not "%ERR%"=="0" (
+    echo.
+    echo [Check.bat] No se pudo elevar o hubo error. Codigo: %ERR%
+    echo Si cancelo UAC, ejecute de nuevo y acepte el permiso.
+    pause
+)
 popd
 exit /b %ERR%
 
