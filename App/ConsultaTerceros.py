@@ -1595,7 +1595,7 @@ def MostrarMenuGui():
         oMarcoBotones, 0, 2, "reconsultar", "Reconsultar DB", AccionReconsultarDb
     )
     oBotonBorrar = _BotonAccion(
-        oMarcoBotones, 1, 0, "borrar", "Borrar NITs", AccionBorrarArchivo, pSticky="w", pPadx=(0, 6)
+        oMarcoBotones, 1, 0, "borrar", "Borrar NITConsulta.txt", AccionBorrarArchivo, pSticky="w", pPadx=(0, 6)
     )
     _BotonAccion(
         oMarcoBotones,
