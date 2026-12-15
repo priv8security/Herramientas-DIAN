@@ -5,3 +5,6 @@ App/__pycache__/
 *.py[cod]
 
 App/PS/CacheInstaladores/
+
+# Lanzador local para push (no subir a GitHub).
+Publicar-Main.bat
