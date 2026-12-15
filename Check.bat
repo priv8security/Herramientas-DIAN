@@ -62,7 +62,7 @@ echo   Permisos: administrador OK
 
 :SigueCheck
 echo.
-echo  Comprobando Python, pip, Git, .env y cache...
+echo  Comprobando Python, pip, Git y .env...
 echo.
 "%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%PS_CHECK%" -ModoConsola
 set "ERR=%ERRORLEVEL%"

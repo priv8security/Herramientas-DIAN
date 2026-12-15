@@ -60,7 +60,7 @@ El resto del código y archivos de configuración de ejemplo sí se actualizan.
 2. `App/PS/AsegurarEntorno.ps1` (Python 3.10+, `requests`, `pywin32`, `tkinter`)
 3. `App/PS/AsegurarGit.ps1` (Git for Windows; UAC si falta)
 4. Alinea `DIAN_CARPETA_APP` en `.env`
-5. Caché opcional en `App/PS/CacheInstaladores/`
+5. Caché opcional en `App/PS/CacheInstaladores/` (Git si falta; wheels pip si faltan librerías). Python se instala en el paso 2, no se guarda en caché.
 
 Las **actualizaciones de versión** se aplican al abrir `ConsultaTerceros.bat` (señal `CheckForUpdates.txt` + git), no en `Check.bat`.
 

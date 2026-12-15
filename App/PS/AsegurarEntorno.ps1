@@ -14,8 +14,6 @@ $oCmdSalida = Join-Path $PSScriptRoot "asegurar_entorno.cmd"
 $oVersionPython = $script:DianVersionPython
 $oUrlInstalador = $script:DianUrlInstaladorPython
 $oNombreInstalador = $script:DianNombreInstaladorPython
-$oCacheDir = Join-Path $PSScriptRoot "CacheInstaladores"
-$oInstaladorCache = Join-Path $oCacheDir $oNombreInstalador
 
 function Escribir-Aviso {
     param([string]$Texto)
@@ -146,31 +144,36 @@ function Ejecutar-InstaladorPython {
     if ($ModoConsola) {
         Write-Host "Windows pedirá permiso (UAC) para instalar Python..."
     }
-    $oProc = Start-Process -FilePath $RutaInstalador -ArgumentList $oArgs -Wait -PassThru -Verb RunAs
-    if ($oProc.ExitCode -ne 0 -and $oProc.ExitCode -ne 3010) {
-        Escribir-Aviso "La instalación de Python no se completó (código $($oProc.ExitCode))."
-        exit 1
+    try {
+        $oProc = Start-Process -FilePath $RutaInstalador -ArgumentList $oArgs -Wait -PassThru -Verb RunAs
+        if ($oProc.ExitCode -ne 0 -and $oProc.ExitCode -ne 3010) {
+            Escribir-Aviso "La instalación de Python no se completó (código $($oProc.ExitCode))."
+            exit 1
+        }
+    } finally {
+        if ($RutaInstalador -like "$($env:TEMP)*") {
+            Remove-Item -LiteralPath $RutaInstalador -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 
 function Obtener-InstaladorPythonEnDisco {
-    if ((Test-Path -LiteralPath $oInstaladorCache) -and ((Get-Item -LiteralPath $oInstaladorCache).Length -gt 1MB)) {
-        return $oInstaladorCache
+    $oTmp = Join-Path $env:TEMP ("HerramientasDIAN-" + $oNombreInstalador)
+    if (Test-Path -LiteralPath $oTmp) {
+        Remove-Item -LiteralPath $oTmp -Force -ErrorAction SilentlyContinue
     }
-
-    New-Item -ItemType Directory -Force -Path $oCacheDir | Out-Null
     if ($ModoConsola) {
-        Write-Host "Descargando Python $oVersionPython desde python.org..."
-        Write-Host "  -> $oInstaladorCache"
+        Write-Host "Descargando Python $oVersionPython desde python.org (instalación en este equipo)..."
+        Write-Host "  -> $oTmp"
     }
 
     try {
-        Descargar-ArchivoHttp -Url $oUrlInstalador -Destino $oInstaladorCache
+        Descargar-ArchivoHttp -Url $oUrlInstalador -Destino $oTmp
     } catch {
         Escribir-Aviso "No se pudo descargar Python:`n$($_.Exception.Message)`n`nComprueba la conexión o ejecuta Check.bat cuando tengas internet."
         exit 1
     }
-    return $oInstaladorCache
+    return $oTmp
 }
 
 function Instalar-PythonConPermiso {

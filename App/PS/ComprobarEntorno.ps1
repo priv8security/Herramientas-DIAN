@@ -16,9 +16,6 @@ $oEnvEjemplo = Join-Path $oRaiz ".env.example"
 $oCmdEntorno = Join-Path $PSScriptRoot "asegurar_entorno.cmd"
 $oCacheRaiz = Join-Path $PSScriptRoot "CacheInstaladores"
 $oCacheRuedas = Join-Path $oCacheRaiz "wheels"
-$oVersionPython = $script:DianVersionPython
-$oUrlInstaladorPython = $script:DianUrlInstaladorPython
-$oInstaladorCache = Join-Path $oCacheRaiz $script:DianNombreInstaladorPython
 $oVersionGit = $script:DianVersionGit
 $oTagGit = $script:DianTagGit
 $oInstaladorGitCache = Join-Path $oCacheRaiz $script:DianNombreInstaladorGit
@@ -133,20 +130,49 @@ function Probar-ImportPython {
     return ((Obtener-CodigoSalidaNativo) -eq 0)
 }
 
-function Buscar-InterpretePythonFallback {
+function Buscar-InterpretePythonEnSistema {
     Actualizar-PathSesion
+    $oCandidatos = New-Object System.Collections.Generic.List[string]
+
+    $oPyLauncher = Get-Command py -ErrorAction SilentlyContinue
+    if ($oPyLauncher) {
+        try {
+            $oRuta = & py -3 -c "import sys; print(sys.executable)" 2>$null
+            if ($oRuta -and (Test-Path -LiteralPath $oRuta.Trim())) {
+                $oCandidatos.Add($oRuta.Trim())
+            }
+        } catch { }
+    }
+
     foreach ($oNombre in @("python", "python3")) {
         $oCmd = Get-Command $oNombre -ErrorAction SilentlyContinue
         if ($oCmd -and $oCmd.Source -and (Test-Path -LiteralPath $oCmd.Source)) {
-            return $oCmd.Source
+            $oCandidatos.Add($oCmd.Source)
         }
     }
+
+    $oBaseLocal = Join-Path $env:LOCALAPPDATA "Programs\Python"
+    if (Test-Path -LiteralPath $oBaseLocal) {
+        Get-ChildItem -LiteralPath $oBaseLocal -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            $oExe = Join-Path $_.FullName "python.exe"
+            if (Test-Path -LiteralPath $oExe) { $oCandidatos.Add($oExe) }
+        }
+    }
+
     $oBaseCore = Join-Path $env:LOCALAPPDATA "Python"
     if (Test-Path -LiteralPath $oBaseCore) {
         Get-ChildItem -LiteralPath $oBaseCore -Directory -ErrorAction SilentlyContinue | ForEach-Object {
             $oExe = Join-Path $_.FullName "python.exe"
-            if (Test-Path -LiteralPath $oExe) { return $oExe }
+            if (Test-Path -LiteralPath $oExe) { $oCandidatos.Add($oExe) }
         }
+    }
+
+    foreach ($oExe in $oCandidatos) {
+        try {
+            $oNull = & $oExe -c "import sys; assert sys.version_info >= (3, 10)" 2>$null
+            if ((Obtener-CodigoSalidaNativo) -ne 0) { continue }
+            return $oExe
+        } catch { }
     }
     return $null
 }
@@ -199,9 +225,10 @@ if (-not (Test-Path -LiteralPath $oScriptAsegurar)) {
     Write-Host ""
 }
 
+$script:oEntornoPythonOk = $false
 $oPython = Leer-PythonDesdeCmd
 if (-not $oPython) {
-    $oPython = Buscar-InterpretePythonFallback
+    $oPython = Buscar-InterpretePythonEnSistema
 }
 if (-not $oPython) {
     Reportar-Estado "Python configurado (asegurar_entorno.cmd)" $false "Cierra la ventana, abre una terminal nueva y vuelve a ejecutar Check.bat."
@@ -217,8 +244,8 @@ if (-not $oPython) {
     Reportar-Estado "pywin32 / win32com" $oOkWin
     Reportar-Estado "tkinter (menú gráfico)" $oOkTk
 
-    $oEntornoOk = $oOkReq -and $oOkWin -and $oOkTk
-    if ($oEntornoOk) {
+    $script:oEntornoPythonOk = $oOkReq -and $oOkWin -and $oOkTk
+    if ($script:oEntornoPythonOk) {
         Reportar-Estado "Python y librerías pip" $true "Entorno listo."
         if ($oCodAsegurar -ne 0) {
             Write-Host "       (AsegurarEntorno.ps1 avisó de permisos o pip; el entorno sigue usable.)" -ForegroundColor DarkGray
@@ -233,8 +260,10 @@ Write-Host "Git se instala en Install.ps1; aquí solo se verifica o completa ví
 Write-Host "Si falta Git, Windows puede pedir UAC (igual que en Install.bat)."
 Write-Host ""
 Actualizar-PathSesion
+$script:oGitDetectado = $null
 $oGitPrevio = Buscar-GitEnSistema
 if ($oGitPrevio) {
+    $script:oGitDetectado = $oGitPrevio
     $oGitVerP = & $oGitPrevio --version 2>$null
     Write-Host "Git ya detectado: $oGitPrevio"
     if ($oGitVerP) { Write-Host "       $oGitVerP" }
@@ -247,6 +276,7 @@ if (-not (Test-Path -LiteralPath $oScriptGit)) {
     Actualizar-PathSesion
     $oGitFinal = Buscar-GitEnSistema
     if ($oGitFinal) {
+        $script:oGitDetectado = $oGitFinal
         $oGitVer = & $oGitFinal --version 2>$null
         Reportar-Estado "Git" $true "$oGitVer ($oGitFinal)"
         if ($oCodGit -ne 0) {
@@ -299,57 +329,60 @@ print(o_app.as_posix())
     }
 }
 
-Escribir-Titulo "5. Caché opcional sin internet (wheels pip)"
-Write-Host "Los wheels son copias locales de requests/pywin32 para instalar pip sin internet en otro PC."
-Write-Host "No son obligatorios para usar el programa en este equipo."
+Escribir-Titulo "5. Caché opcional sin internet (Git / wheels pip)"
+Write-Host "Python se instala en el equipo con AsegurarEntorno.ps1 (paso 2); aquí no se guarda instalador de Python."
+Write-Host "Solo se descarga Git en caché si falta Git, o wheels si faltan librerías pip."
 Write-Host ""
-New-Item -ItemType Directory -Force -Path $oCacheRaiz | Out-Null
-New-Item -ItemType Directory -Force -Path $oCacheRuedas | Out-Null
 
-if ($oPython -and (Test-Path -LiteralPath $oRequirements)) {
-    Write-Host "Guardando wheels en: $oCacheRuedas"
-    $oCodDl = Invoke-PythonLinea -PythonExe $oPython -Argumentos @(
-        "-m", "pip", "download", "-r", $oRequirements, "-d", $oCacheRuedas
-    )
-    $oCantRuedas = (Get-ChildItem -LiteralPath $oCacheRuedas -Filter "*.whl" -File -ErrorAction SilentlyContinue | Measure-Object).Count
-    if ($oCodDl -eq 0 -and $oCantRuedas -gt 0) {
-        Reportar-Estado "Caché pip (wheels)" $true "$oCantRuedas wheel(s). Offline: pip install --no-index --find-links=`"$oCacheRuedas`" -r requirements.txt"
-    } else {
-        Reportar-Estado "Caché pip (wheels)" $false "Opcional; falló la descarga o quedó vacía (código $oCodDl)." -SoloAviso
-    }
+if (-not $script:oGitDetectado) {
+    Actualizar-PathSesion
+    $script:oGitDetectado = Buscar-GitEnSistema
+}
+
+$oQuiereCacheGit = -not $script:oGitDetectado
+$oQuiereCacheWheels = $oPython -and -not $script:oEntornoPythonOk -and (Test-Path -LiteralPath $oRequirements)
+
+if (-not $oQuiereCacheGit -and -not $oQuiereCacheWheels) {
+    Write-Host "[INFO] Caché omitida: Git y librerías pip ya están en este equipo." -ForegroundColor DarkGray
 } else {
-    Reportar-Estado "Caché pip (wheels)" $false "Sin Python o sin requirements.txt." -SoloAviso
-}
-
-try {
-    if (-not (Test-Path -LiteralPath $oInstaladorCache)) {
-        Write-Host "Descargando instalador de Python $oVersionPython ..."
-        Descargar-ArchivoHttp -Url $oUrlInstaladorPython -Destino $oInstaladorCache
+    if ($oQuiereCacheWheels -or $oQuiereCacheGit) {
+        New-Item -ItemType Directory -Force -Path $oCacheRaiz | Out-Null
     }
-    $oTam = (Get-Item -LiteralPath $oInstaladorCache).Length
-    Reportar-Estado "Instalador Python en caché" ($oTam -gt 1MB) $oInstaladorCache
-} catch {
-    Reportar-Estado "Instalador Python en caché" $false $_.Exception.Message -SoloAviso
-}
-
-try {
-    if (-not (Test-Path -LiteralPath $oInstaladorGitCache)) {
-        Write-Host "Descargando instalador de Git $oVersionGit ..."
-        $oTmpGit = Join-Path $env:TEMP ("HerramientasDIAN-" + $script:DianNombreInstaladorGit)
-        if (Test-Path -LiteralPath $oTmpGit) {
-            Remove-Item -LiteralPath $oTmpGit -Force -ErrorAction SilentlyContinue
+    if ($oQuiereCacheWheels) {
+        New-Item -ItemType Directory -Force -Path $oCacheRuedas | Out-Null
+        Write-Host "Guardando wheels en: $oCacheRuedas"
+        $oCodDl = Invoke-PythonLinea -PythonExe $oPython -Argumentos @(
+            "-m", "pip", "download", "-r", $oRequirements, "-d", $oCacheRuedas
+        )
+        $oCantRuedas = (Get-ChildItem -LiteralPath $oCacheRuedas -Filter "*.whl" -File -ErrorAction SilentlyContinue | Measure-Object).Count
+        if ($oCodDl -eq 0 -and $oCantRuedas -gt 0) {
+            Reportar-Estado "Caché pip (wheels)" $true "$oCantRuedas wheel(s). Offline: pip install --no-index --find-links=`"$oCacheRuedas`" -r requirements.txt"
+        } else {
+            Reportar-Estado "Caché pip (wheels)" $false "Opcional; falló la descarga o quedó vacía (código $oCodDl)." -SoloAviso
         }
-        Descargar-ArchivoHttp -Url $oUrlInstaladorGit -Destino $oTmpGit
-        Copy-Item -LiteralPath $oTmpGit -Destination $oInstaladorGitCache -Force
-        Remove-Item -LiteralPath $oTmpGit -Force -ErrorAction SilentlyContinue
     }
-    if (-not (Test-Path -LiteralPath $oInstaladorGitCache)) {
-        throw "No se creo el archivo en caché tras la descarga."
+
+    if ($oQuiereCacheGit) {
+        try {
+            if (-not (Test-Path -LiteralPath $oInstaladorGitCache)) {
+                Write-Host "Descargando instalador de Git $oVersionGit (no hay Git en el equipo)..."
+                $oTmpGit = Join-Path $env:TEMP ("HerramientasDIAN-" + $script:DianNombreInstaladorGit)
+                if (Test-Path -LiteralPath $oTmpGit) {
+                    Remove-Item -LiteralPath $oTmpGit -Force -ErrorAction SilentlyContinue
+                }
+                Descargar-ArchivoHttp -Url $oUrlInstaladorGit -Destino $oTmpGit
+                Copy-Item -LiteralPath $oTmpGit -Destination $oInstaladorGitCache -Force
+                Remove-Item -LiteralPath $oTmpGit -Force -ErrorAction SilentlyContinue
+            }
+            if (-not (Test-Path -LiteralPath $oInstaladorGitCache)) {
+                throw "No se creo el archivo en caché tras la descarga."
+            }
+            $oTamGit = (Get-Item -LiteralPath $oInstaladorGitCache).Length
+            Reportar-Estado "Instalador Git en caché" ($oTamGit -gt 5MB) $oInstaladorGitCache
+        } catch {
+            Reportar-Estado "Instalador Git en caché" $false $_.Exception.Message -SoloAviso
+        }
     }
-    $oTamGit = (Get-Item -LiteralPath $oInstaladorGitCache).Length
-    Reportar-Estado "Instalador Git en caché" ($oTamGit -gt 5MB) $oInstaladorGitCache
-} catch {
-    Reportar-Estado "Instalador Git en caché" $false $_.Exception.Message -SoloAviso
 }
 
 Escribir-Titulo "Resumen"
