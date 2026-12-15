@@ -54,6 +54,7 @@ oArchivoBasMacro = oDirectorioVbs / "consultar_tercero.bas"
 oNombreBasImportacionTemp = "ConsultaTerceros_dian_import.bas"
 oRutaScriptPy = _oRutaModulo
 oArchivoNits = oDirectorio / "NITConsulta.txt"
+oTextoPlaceholderNits = "Un NIT por línea (solo dígitos)."
 oArchivoReemplazarCaracteres = oDirectorio / "ReemplazarCaracteresEspeciales.txt"
 oRutaDb = oDirectorioDb / "TercerosDIAN.db"
 _oCacheReemplazosCaracteres = None
@@ -1238,7 +1239,47 @@ def MostrarMenuGui():
 
     oTextoNits = scrolledtext.ScrolledText(oMarco, height=8, wrap=tk.NONE, font=("Consolas", 10))
     oTextoNits.pack(fill=tk.BOTH, expand=False, pady=(0, 8))
-    oTextoNits.insert(tk.END, LeerTextoArchivoNits())
+    oColorTextoNits = "#000000"
+    oColorPlaceholderNits = "#888888"
+    oMostrandoPlaceholderNits = False
+
+    def MostrarPlaceholderNits():
+        nonlocal oMostrandoPlaceholderNits
+        oTextoNits.delete("1.0", tk.END)
+        oTextoNits.insert(tk.END, oTextoPlaceholderNits)
+        oTextoNits.configure(fg=oColorPlaceholderNits)
+        oMostrandoPlaceholderNits = True
+
+    def CargarCuadroNitsDesdeArchivo():
+        nonlocal oMostrandoPlaceholderNits
+        oTextoNits.delete("1.0", tk.END)
+        oTexto = LeerTextoArchivoNits()
+        if oTexto.strip():
+            oTextoNits.insert(tk.END, oTexto)
+            oTextoNits.configure(fg=oColorTextoNits)
+            oMostrandoPlaceholderNits = False
+        else:
+            MostrarPlaceholderNits()
+
+    def OnFocusInNits(_oEvento):
+        nonlocal oMostrandoPlaceholderNits
+        if oMostrandoPlaceholderNits:
+            oTextoNits.delete("1.0", tk.END)
+            oTextoNits.configure(fg=oColorTextoNits)
+            oMostrandoPlaceholderNits = False
+
+    def OnFocusOutNits(_oEvento):
+        if not oTextoNits.get("1.0", tk.END).strip():
+            MostrarPlaceholderNits()
+
+    def ObtenerTextoNitsDelCuadro():
+        if oMostrandoPlaceholderNits:
+            return ""
+        return oTextoNits.get("1.0", tk.END)
+
+    oTextoNits.bind("<FocusIn>", OnFocusInNits)
+    oTextoNits.bind("<FocusOut>", OnFocusOutNits)
+    CargarCuadroNitsDesdeArchivo()
 
     oIconosGui, oRefsIconosGui = CrearIconosBotonesGui(oVentana)
     oVentana._iconos_botones_gui = oRefsIconosGui
@@ -1389,7 +1430,7 @@ def MostrarMenuGui():
         )
 
     def AccionMasiva():
-        oContenido = oTextoNits.get("1.0", tk.END)
+        oContenido = ObtenerTextoNitsDelCuadro()
         if not oContenido.strip():
             messagebox.showwarning("Consulta masiva", "Pega o escribe al menos un NIT.")
             return
@@ -1458,8 +1499,7 @@ def MostrarMenuGui():
         )
 
     def AccionRecargarArchivo():
-        oTextoNits.delete("1.0", tk.END)
-        oTextoNits.insert(tk.END, LeerTextoArchivoNits())
+        CargarCuadroNitsDesdeArchivo()
         AnexarLog(f"Texto cargado desde {oArchivoNits}")
 
     def AccionBorrarArchivo():
@@ -1469,8 +1509,7 @@ def MostrarMenuGui():
         ):
             return
         BorrarArchivoNits()
-        oTextoNits.delete("1.0", tk.END)
-        oTextoNits.insert(tk.END, LeerTextoArchivoNits())
+        CargarCuadroNitsDesdeArchivo()
         AnexarLog(f"Contenido borrado. Archivo actualizado: {oArchivoNits}")
 
     def AccionConsultarNitEnBd():
@@ -1718,24 +1757,39 @@ def CargarNitsDesdeTexto(pTexto):
 
     return oValidos, oInvalidos
 
-# Función para guardar la lista de NIT en NITConsulta.txt
+def LineaEsPlaceholderNits(pLinea):
+    oTexto = pLinea.strip()
+    if not oTexto:
+        return False
+    if oTexto == oTextoPlaceholderNits:
+        return True
+    if oTexto.startswith("#") and "NIT por línea" in oTexto:
+        return True
+    return False
+
+
+# Función para guardar la lista de NIT en NITConsulta.txt (solo dígitos, sin placeholder)
 def GuardarListaNitsEnArchivo(pNits, pRuta=None):
     oRuta = Path(pRuta) if pRuta else oArchivoNits
-    oLineas = ["# Un NIT por línea (solo dígitos).", ""]
-    oLineas.extend(pNits)
-    oRuta.write_text("\n".join(oLineas) + "\n", encoding="utf-8")
+    if pNits:
+        oRuta.write_text("\n".join(pNits) + "\n", encoding="utf-8")
+    else:
+        oRuta.write_text("", encoding="utf-8")
 
-# Función para vaciar NITConsulta.txt (solo comentario de encabezado)
+# Función para vaciar NITConsulta.txt
 def BorrarArchivoNits(pRuta=None):
     oRuta = Path(pRuta) if pRuta else oArchivoNits
-    oRuta.write_text("# Un NIT por línea (solo dígitos).\n", encoding="utf-8")
+    oRuta.write_text("", encoding="utf-8")
 
-# Función para leer el contenido de NITConsulta.txt
+# Función para leer NIT del archivo (sin líneas de comentario/placeholder legacy)
 def LeerTextoArchivoNits(pRuta=None):
     oRuta = Path(pRuta) if pRuta else oArchivoNits
     if not oRuta.is_file():
         return ""
-    return oRuta.read_text(encoding="utf-8")
+    oNits, _ = CargarNitsDesdeTexto(oRuta.read_text(encoding="utf-8"))
+    if not oNits:
+        return ""
+    return "\n".join(oNits) + "\n"
 
 # Función para leer NIT del archivo, quitar duplicados y separar inválidos
 def CargarNitsDesdeArchivo(pRuta=None):
