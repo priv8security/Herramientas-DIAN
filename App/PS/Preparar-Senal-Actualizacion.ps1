@@ -48,7 +48,7 @@ $oVersionBase = Get-VersionDesdeTextoSenal $oTextoRemoto
 if (-not $oVersionBase) { $oVersionBase = "1.0.0" }
 $oNueva = Bump-PatchVersion $oVersionBase
 $oSenal = "v$oNueva"
-Set-Content -LiteralPath $oArchivo -Value $oSenal -Encoding UTF8
+[System.IO.File]::WriteAllText($oArchivo, "$oSenal`n", [System.Text.UTF8Encoding]::new($false))
 $oMsg = Join-Path $oRaiz "git-commit-msg.txt"
 if (-not (Test-Path -LiteralPath $oMsg)) {
     Set-Content -LiteralPath $oMsg -Value "Publica version $oSenal en CheckForUpdates.txt." -Encoding UTF8

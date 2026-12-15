@@ -110,8 +110,14 @@ def LeerTextoArchivoEnGit(pGit, pRaiz, pRevision, pRutaEnRepo):
     return oTexto
 
 
+def _QuitarBomTexto(pTexto):
+    if not pTexto:
+        return pTexto
+    return pTexto.lstrip("\ufeff")
+
+
 def _VersionDesdeLineaSimple(pLinea):
-    oLinea = (pLinea or "").strip()
+    oLinea = _QuitarBomTexto((pLinea or "").strip())
     if not oLinea:
         return None
     if oLinea.lower().startswith("v"):
@@ -123,13 +129,14 @@ def _VersionDesdeLineaSimple(pLinea):
 
 def LeerVersionPublicadaRemota(pTexto):
     """Versión publicada en GitHub: v1.0.1 (o legacy UPDATE|v1.0.1)."""
+    pTexto = _QuitarBomTexto(pTexto or "")
     oComando, oVersion = ParsearTextoClickOnce(pTexto)
     if oComando == oPrefijoComandoUpdate and oVersion:
         return oVersion
     if oComando == oPrefijoComandoOk:
         return None
     for oLinea in (pTexto or "").splitlines():
-        oLinea = oLinea.strip()
+        oLinea = _QuitarBomTexto(oLinea.strip())
         if not oLinea or oLinea.startswith("#"):
             continue
         oMayus = oLinea.upper()
