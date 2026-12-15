@@ -57,8 +57,22 @@ function Actualizar-PathSesion {
     }
 }
 
+function Leer-GitDesdeCmd {
+    if (-not (Test-Path -LiteralPath $oCmdSalida)) { return $null }
+    foreach ($oLinea in Get-Content -LiteralPath $oCmdSalida -ErrorAction SilentlyContinue) {
+        if ($oLinea -match '^\s*set\s+"DIAN_GIT=(.+)"\s*$') {
+            $oExe = $Matches[1].Trim()
+            if ($oExe -and (Test-Path -LiteralPath $oExe)) { return $oExe }
+        }
+    }
+    return $null
+}
+
 function Buscar-Git {
     $oCandidatos = New-Object System.Collections.Generic.List[string]
+
+    $oDesdeCmd = Leer-GitDesdeCmd
+    if ($oDesdeCmd) { $oCandidatos.Add($oDesdeCmd) }
 
     $oCmd = Get-Command git -ErrorAction SilentlyContinue
     if ($oCmd -and $oCmd.Source -and (Test-Path -LiteralPath $oCmd.Source)) {

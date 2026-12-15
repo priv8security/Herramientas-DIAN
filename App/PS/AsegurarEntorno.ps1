@@ -195,14 +195,16 @@ function Instalar-PythonConPermiso {
 function Invoke-PythonSinRuido {
     param(
         [string]$PythonExe,
-        [Parameter(ValueFromRemainingArguments = $true)]
         [string[]]$Argumentos
     )
     $oPrev = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        & $PythonExe @Argumentos *> $null
-        return $LASTEXITCODE
+        & $PythonExe @Argumentos 2>&1 | Out-Null
+        if ($PSVersionTable.PSVersion.Major -ge 4) {
+            return $LASTEXITCODE
+        }
+        return $(if ($?) { 0 } else { 1 })
     } finally {
         $ErrorActionPreference = $oPrev
     }
@@ -219,23 +221,23 @@ function Instalar-DependenciasPip {
         Write-Host "Comprobando librerías (pip)..."
     }
 
-    [void](Invoke-PythonSinRuido -PythonExe $PythonExe -m pip install --upgrade pip)
-    if ((Invoke-PythonSinRuido -PythonExe $PythonExe -m pip install -r $oRequirements) -ne 0) {
+    [void](Invoke-PythonSinRuido -PythonExe $PythonExe -Argumentos @("-m", "pip", "install", "--upgrade", "pip"))
+    if ((Invoke-PythonSinRuido -PythonExe $PythonExe -Argumentos @("-m", "pip", "install", "-r", $oRequirements)) -ne 0) {
         Escribir-Aviso "No se pudieron instalar todas las dependencias.`nRevise su conexión e intente en una terminal:`n`"$PythonExe`" -m pip install -r `"$oRequirements`""
         exit 1
     }
 
     $oPost = & $PythonExe -c "import importlib.util; print(importlib.util.find_spec('pywin32_postinstall') is not None)" 2>$null
     if ($oPost -eq "True") {
-        [void](Invoke-PythonSinRuido -PythonExe $PythonExe -m pywin32_postinstall -install)
+        [void](Invoke-PythonSinRuido -PythonExe $PythonExe -Argumentos @("-m", "pywin32_postinstall", "-install"))
     }
 
-    if ((Invoke-PythonSinRuido -PythonExe $PythonExe -c "import requests; import win32com.client") -ne 0) {
+    if ((Invoke-PythonSinRuido -PythonExe $PythonExe -Argumentos @("-c", "import requests; import win32com.client")) -ne 0) {
         Escribir-Aviso "Tras instalar pip, faltan módulos (requests o pywin32). Ejecute de nuevo el programa o instálelos manualmente."
         exit 1
     }
 
-    if ((Invoke-PythonSinRuido -PythonExe $PythonExe -c "import tkinter") -ne 0) {
+    if ((Invoke-PythonSinRuido -PythonExe $PythonExe -Argumentos @("-c", "import tkinter")) -ne 0) {
         Escribir-Aviso "Python no incluye tkinter (ventana gráfica). Reinstale Python desde python.org y marque la opción tcl/tk."
         exit 1
     }

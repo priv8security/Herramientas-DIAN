@@ -65,20 +65,65 @@ function Leer-PythonDesdeCmd {
     return $null
 }
 
-function Invoke-PythonSinRuido {
+function Invoke-PythonLinea {
     param(
         [string]$PythonExe,
-        [Parameter(ValueFromRemainingArguments = $true)]
-        [string[]]$Argumentos
+        [string[]]$Argumentos,
+        [switch]$Silencioso
     )
     $oPrev = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        & $PythonExe @Argumentos 2>&1 | Out-Host
+        if ($Silencioso) {
+            & $PythonExe @Argumentos 2>&1 | Out-Null
+        } else {
+            & $PythonExe @Argumentos 2>&1 | ForEach-Object {
+                if ($_ -is [System.Management.Automation.ErrorRecord]) {
+                    Write-Host $_.Exception.Message
+                } else {
+                    Write-Host $_
+                }
+            }
+        }
         return (Obtener-CodigoSalidaNativo)
     } finally {
         $ErrorActionPreference = $oPrev
     }
+}
+
+function Leer-GitDesdeCmd {
+    if (-not (Test-Path -LiteralPath $oCmdGit)) { return $null }
+    foreach ($oLinea in Get-Content -LiteralPath $oCmdGit -ErrorAction SilentlyContinue) {
+        if ($oLinea -match '^\s*set\s+"DIAN_GIT=(.+)"\s*$') {
+            $oExe = $Matches[1].Trim()
+            if ($oExe -and (Test-Path -LiteralPath $oExe)) { return $oExe }
+        }
+    }
+    return $null
+}
+
+function Buscar-GitEnSistema {
+    $oDesdeCmd = Leer-GitDesdeCmd
+    if ($oDesdeCmd) { return $oDesdeCmd }
+    foreach ($oRuta in @(
+            "${env:ProgramFiles}\Git\cmd\git.exe",
+            "${env:ProgramFiles(x86)}\Git\cmd\git.exe"
+        )) {
+        if ($oRuta -and (Test-Path -LiteralPath $oRuta)) { return $oRuta }
+    }
+    $oCmd = Get-Command git -ErrorAction SilentlyContinue
+    if ($oCmd -and $oCmd.Source -and (Test-Path -LiteralPath $oCmd.Source)) {
+        return $oCmd.Source
+    }
+    return $null
+}
+
+function Actualizar-PathSesion {
+    $oMachine = [System.Environment]::GetEnvironmentVariable("Path", "Machine")
+    $oUser = [System.Environment]::GetEnvironmentVariable("Path", "User")
+    if ($oMachine -and $oUser) { $env:Path = "$oMachine;$oUser" }
+    elseif ($oMachine) { $env:Path = $oMachine }
+    elseif ($oUser) { $env:Path = $oUser }
 }
 
 function Probar-ImportPython {
@@ -94,7 +139,6 @@ Escribir-Titulo "1. Archivos del proyecto"
 $oArchivosClave = @(
     (Join-Path $oRaiz "ConsultaTerceros.bat"),
     (Join-Path $oRaiz "Check.bat"),
-    (Join-Path $oRaiz "Install.bat"),
     (Join-Path $oRaiz "requirements.txt"),
     (Join-Path $oApp "ConsultaTerceros.py"),
     (Join-Path $oVbs "consultar_tercero.bas"),
@@ -112,16 +156,18 @@ Escribir-Titulo "2. Python (obligatorio)"
 Write-Host "Si no hay Python 3.10+, se descargará el instalador y Windows pedirá permiso (UAC) para instalarlo."
 Write-Host ""
 
-Escribir-Titulo "2b. Librerías pip (requests, pywin32, tkinter)"
+Escribir-Titulo "2b. Python y librerías pip (requests, pywin32, tkinter)"
+Write-Host "Si falta Python 3.10+, se ofrecerá instalación con UAC; si ya está, solo se comprueban pip y módulos."
+Write-Host ""
 $oScriptAsegurar = Join-Path $PSScriptRoot "AsegurarEntorno.ps1"
 if (-not (Test-Path -LiteralPath $oScriptAsegurar)) {
     Reportar-Estado "AsegurarEntorno.ps1" $false
 } else {
     $oCod = Invocar-ScriptPowerShellHijo -RutaScript $oScriptAsegurar -ArgumentosExtra @("-ModoConsola")
     if ($oCod -ne 0) {
-        Reportar-Estado "Instalación de entorno" $false "Revise mensajes arriba (Python / pip)."
+        Reportar-Estado "Python y librerías pip" $false "Revise mensajes arriba o ejecute de nuevo Check.bat."
     } else {
-        Reportar-Estado "Instalación de entorno" $true
+        Reportar-Estado "Python y librerías pip" $true "AsegurarEntorno.ps1 completado."
     }
 }
 
@@ -139,36 +185,32 @@ if (-not $oPython) {
 }
 
 Escribir-Titulo "2c. Git (actualizaciones desde GitHub)"
-Write-Host "Si no hay Git, se descargará Git for Windows e instalará con permiso (UAC)."
+Write-Host "Si Git ya está (p. ej. tras Install.ps1), solo se registra la ruta; si no, se ofrece instalación con UAC."
 Write-Host ""
+Actualizar-PathSesion
+$oGitPrevio = Buscar-GitEnSistema
+if ($oGitPrevio) {
+    $oGitVerP = & $oGitPrevio --version 2>$null
+    Write-Host "Git ya detectado: $oGitPrevio"
+    if ($oGitVerP) { Write-Host "       $oGitVerP" }
+}
 $oScriptGit = Join-Path $PSScriptRoot "AsegurarGit.ps1"
 if (-not (Test-Path -LiteralPath $oScriptGit)) {
     Reportar-Estado "AsegurarGit.ps1" $false
 } else {
     $oCodGit = Invocar-ScriptPowerShellHijo -RutaScript $oScriptGit -ArgumentosExtra @("-ModoConsola")
-    if ($oCodGit -ne 0) {
-        Reportar-Estado "Instalación de Git" $false "Necesario para clonar/actualizar desde GitHub."
-    } else {
-        Reportar-Estado "Instalación de Git" $true
-    }
-}
-if (Test-Path -LiteralPath $oCmdGit) {
-    foreach ($oLinea in Get-Content -LiteralPath $oCmdGit -ErrorAction SilentlyContinue) {
-        if ($oLinea -match '^\s*set\s+"DIAN_GIT=(.+)"\s*$') {
-            $oGitExe = $Matches[1].Trim()
-            if (Test-Path -LiteralPath $oGitExe) {
-                $oGitVer = & $oGitExe --version 2>$null
-                Reportar-Estado "Git en PATH" $true "$oGitVer ($oGitExe)"
-            }
-            break
+    Actualizar-PathSesion
+    $oGitFinal = Buscar-GitEnSistema
+    if ($oGitFinal) {
+        $oGitVer = & $oGitFinal --version 2>$null
+        Reportar-Estado "Git" $true "$oGitVer ($oGitFinal)"
+        if ($oCodGit -ne 0) {
+            Write-Host "       (AsegurarGit.ps1 avisó de un detalle; Git sigue usable.)" -ForegroundColor DarkGray
         }
-    }
-} else {
-    $oGitCmd = Get-Command git -ErrorAction SilentlyContinue
-    if ($oGitCmd) {
-        Reportar-Estado "Git en PATH" $true (& git --version 2>$null)
+    } elseif ($oCodGit -ne 0) {
+        Reportar-Estado "Git" $false "Instálalo o ejecuta Check.bat de nuevo tras Install.ps1."
     } else {
-        Reportar-Estado "Git en PATH" $false "Ejecuta de nuevo Check.bat tras instalar."
+        Reportar-Estado "Git" $false "No se encontró git.exe tras AsegurarGit.ps1."
     }
 }
 
@@ -204,14 +246,23 @@ print(mod.oDirectorioApp)
     }
 }
 
-Escribir-Titulo "5. Descargas para equipos nuevos (caché local)"
+Escribir-Titulo "5. Caché opcional sin internet (wheels pip)"
+Write-Host "Los wheels son copias locales de requests/pywin32 para instalar pip sin internet en otro PC."
+Write-Host "No son obligatorios para usar el programa en este equipo."
+Write-Host ""
 New-Item -ItemType Directory -Force -Path $oCacheRuedas | Out-Null
 
 if ($oPython -and (Test-Path -LiteralPath $oRequirements)) {
-    Write-Host "Guardando wheels de pip en: $oCacheRuedas"
-  [void](Invoke-PythonSinRuido -PythonExe $oPython -m pip download -r $oRequirements -d $oCacheRuedas)
-    $oCantRuedas = (Get-ChildItem -LiteralPath $oCacheRuedas -File -ErrorAction SilentlyContinue | Measure-Object).Count
-    Reportar-Estado "Caché pip (wheels)" ($oCantRuedas -gt 0) "$oCantRuedas archivo(s). Instalar sin internet: pip install --no-index --find-links=`"$oCacheRuedas`" -r requirements.txt"
+    Write-Host "Guardando wheels en: $oCacheRuedas"
+    $oCodDl = Invoke-PythonLinea -PythonExe $oPython -Argumentos @(
+        "-m", "pip", "download", "-r", $oRequirements, "-d", $oCacheRuedas
+    )
+    $oCantRuedas = (Get-ChildItem -LiteralPath $oCacheRuedas -Filter "*.whl" -File -ErrorAction SilentlyContinue | Measure-Object).Count
+    if ($oCodDl -eq 0 -and $oCantRuedas -gt 0) {
+        Reportar-Estado "Caché pip (wheels)" $true "$oCantRuedas wheel(s). Offline: pip install --no-index --find-links=`"$oCacheRuedas`" -r requirements.txt"
+    } else {
+        Reportar-Estado "Caché pip (wheels)" $false "Opcional; falló la descarga o quedó vacía (código $oCodDl)." -SoloAviso
+    }
 } else {
     Reportar-Estado "Caché pip (wheels)" $false "Sin Python o sin requirements.txt." -SoloAviso
 }
