@@ -89,6 +89,7 @@ En `.env`:
 |----------|-----|
 | `DIAN_GIT_REPO_URL` | Repo HTTPS para clonar y actualizar (`https://github.com/priv8security/Herramientas-DIAN.git`). |
 | `DIAN_GIT_BRANCH` | Rama a sincronizar (por defecto `main`). |
+| `DIAN_MENSAJE_DONACION_URL` | (Opcional) URL de un `.txt` o HTML simple para la franja superior de donación en la GUI. Líneas con `#` se ignoran. |
 
 ### Señal en el repo (`CheckForUpdates.txt`)
 

@@ -14,6 +14,11 @@ from datetime import datetime
 from pathlib import Path
 
 from dian.config_env import ConfigEnv
+from dian.mensaje_banner import (
+    AplicarContenidoBannerEnTextoTk,
+    BloquearEdicionTextoBanner,
+    ProgramarCargaBannerConReintentos,
+)
 from dian.consola import (
     HabilitarColorConsola,
     ImprimirAmarillo,
@@ -1407,8 +1412,65 @@ def MostrarMenuGui():
     oVentana.minsize(560, 480)
     oVentana.geometry(f"{oAnchoVentana}x{oAltoVentana}")
 
+    oMarcoDonacion = tk.Frame(oVentana, bg="#e8f5e9", bd=0, highlightthickness=0)
+    oTextoDonacion = tk.Text(
+        oMarcoDonacion,
+        height=1,
+        wrap=tk.WORD,
+        font=("Segoe UI", 9),
+        fg="#1b5e20",
+        bg="#e8f5e9",
+        bd=0,
+        highlightthickness=0,
+        padx=14,
+        pady=8,
+        relief=tk.FLAT,
+    )
+    oTextoDonacion.pack(fill=tk.X, anchor=tk.E)
+    tk.Frame(oMarcoDonacion, height=1, bg="#a5d6a7", bd=0, highlightthickness=0).pack(fill=tk.X)
+    BloquearEdicionTextoBanner(oTextoDonacion)
+
     oMarco = tk.Frame(oVentana, padx=12, pady=12)
     oMarco.pack(fill=tk.BOTH, expand=True)
+
+    def _AnchoUtilBanner():
+        oVentana.update_idletasks()
+        return max(320, int(oVentana.winfo_width() or oAnchoVentana) - 28)
+
+    def _MostrarBannerSiHayContenido(pContenido):
+        if not AplicarContenidoBannerEnTextoTk(
+            oTextoDonacion, pContenido, pAnchoPixeles=_AnchoUtilBanner()
+        ):
+            return False
+        try:
+            oMarcoDonacion.pack(side=tk.TOP, fill=tk.X, before=oMarco)
+        except tk.TclError:
+            oMarcoDonacion.pack(side=tk.TOP, fill=tk.X)
+        oVentana.update_idletasks()
+        CentrarVentanaTk(oVentana)
+        oMarcoDonacion.lift()
+        return True
+
+    def _IniciarCargaBannerDonacion():
+        ProgramarCargaBannerConReintentos(
+            oVentana,
+            _MostrarBannerSiHayContenido,
+            oDirectorio,
+            oDirectorioApp,
+        )
+
+    def _ReintentarBannerSiNoVisible():
+        try:
+            if oMarcoDonacion.winfo_ismapped():
+                return
+        except tk.TclError:
+            pass
+        _IniciarCargaBannerDonacion()
+
+    def _RevisionActualizacionAlInicioGui():
+        RevisarActualizacionAlInicio(pUsarVentana=True, pVentanaPadre=oVentana)
+        EnfocarVentanaTk(oVentana)
+        _ReintentarBannerSiNoVisible()
 
     oTitulo = tk.Label(oMarco, text="Herramientas DIAN — Consulta terceros", font=("Segoe UI", 12, "bold"))
     oTitulo.pack(anchor=tk.W, pady=(0, 2))
@@ -1817,8 +1879,9 @@ def MostrarMenuGui():
 
     CentrarVentanaTk(oVentana)
     EnfocarVentanaTk(oVentana)
-    RevisarActualizacionAlInicio(pUsarVentana=True, pVentanaPadre=oVentana)
-    EnfocarVentanaTk(oVentana)
+    oVentana.update_idletasks()
+    oVentana.after_idle(_IniciarCargaBannerDonacion)
+    oVentana.after(300, _RevisionActualizacionAlInicioGui)
 
     oVentana.mainloop()
 

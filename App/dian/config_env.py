@@ -1,4 +1,4 @@
-"""Lectura y escritura de .env (compartido por consulta terceros y actualización git)."""
+﻿"""Lectura y escritura de .env (compartido por consulta terceros y actualización git)."""
 from pathlib import Path
 
 
@@ -6,6 +6,9 @@ class ConfigEnv:
     CLAVE_CARPETA_APP = "DIAN_CARPETA_APP"
     CLAVE_REPO_URL = "DIAN_GIT_REPO_URL"
     CLAVE_GIT_BRANCH = "DIAN_GIT_BRANCH"
+    CLAVE_MENSAJE_DONACION_URL = "DIAN_MENSAJE_DONACION_URL"
+    CLAVE_REPORTE_ERRORES_URL = "DIAN_REPORTE_ERRORES_URL"
+    CLAVE_REPORTE_ERRORES_TOKEN = "DIAN_REPORTE_ERRORES_TOKEN"
 
     @staticmethod
     def leer_archivo(p_ruta_archivo):
@@ -34,6 +37,21 @@ class ConfigEnv:
     def leer_raiz(p_directorio_raiz):
         o_raiz = Path(p_directorio_raiz).resolve()
         return ConfigEnv.leer_archivo(o_raiz / ".env")
+
+    @staticmethod
+    def ruta_env_proyecto(p_directorio_raiz, p_directorio_app=None):
+        o_raiz = Path(p_directorio_raiz).resolve()
+        o_app = Path(p_directorio_app).resolve() if p_directorio_app else o_raiz / "App"
+        for o_candidato in (o_raiz / ".env", o_app / ".env"):
+            if o_candidato.is_file():
+                return o_candidato
+        return o_raiz / ".env"
+
+    @staticmethod
+    def leer_proyecto(p_directorio_raiz, p_directorio_app=None):
+        return ConfigEnv.leer_archivo(
+            ConfigEnv.ruta_env_proyecto(p_directorio_raiz, p_directorio_app)
+        )
 
     @staticmethod
     def actualizar_clave(p_destino, p_clave, p_valor):
