@@ -1,0 +1,4 @@
+# Reemplazos en la razón social que devuelve la DIAN (HTML / entidades).
+# Formato: texto_malo=texto_bueno (una regla por línea).
+# Se aplican de mayor a menor longitud para no cortar secuencias a medias.
+&amp;=&

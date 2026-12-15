@@ -1,0 +1,19 @@
+# Código y configuración de ejemplo sí se versionan.
+# Excluir solo artefactos generados en cada PC o al ejecutar:
+
+App/__pycache__/
+**/__pycache__/
+*.py[cod]
+
+Log/*.log
+BK/*
+!BK/.gitkeep
+
+App/PS/CacheInstaladores/
+App/PS/asegurar_entorno.cmd
+App/PS/asegurar_git.cmd
+App/PS/version_local.json
+App/DB/TercerosDIAN.db
+!App/DB/.gitkeep
+
+.env

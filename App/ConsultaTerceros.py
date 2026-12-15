@@ -1,0 +1,2108 @@
+import argparse
+import contextlib
+import io
+import queue
+import re
+import shutil
+import sqlite3
+import sys
+import tempfile
+import threading
+import traceback
+import zipfile
+from datetime import datetime
+from pathlib import Path
+
+# Función para habilitar colores ANSI en la consola de Windows
+def HabilitarColorConsola():
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        oKernel = ctypes.windll.kernel32
+        oSalida = oKernel.GetStdHandle(-11)
+        oModo = ctypes.c_ulong()
+        oKernel.GetConsoleMode(oSalida, ctypes.byref(oModo))
+        oKernel.SetConsoleMode(oSalida, oModo.value | 4)
+    except (AttributeError, OSError, ValueError):
+        pass
+
+# Función para imprimir texto en rojo en consola
+def ImprimirRojo(pTexto):
+    print(f"\033[91m{pTexto}\033[0m")
+
+# Función para imprimir texto en verde en consola
+def ImprimirVerde(pTexto):
+    print(f"\033[92m{pTexto}\033[0m")
+
+# Función para imprimir texto en amarillo en consola
+def ImprimirAmarillo(pTexto):
+    print(f"\033[93m{pTexto}\033[0m")
+
+oPasosConfianzaVba = [
+    "Abre Excel (sin necesidad de tener un libro abierto).",
+    "Archivo → Opciones → Centro de confianza.",
+    "Botón «Configuración del centro de confianza».",
+    "Pestaña «Configuración de macros».",
+    "Activar «Confiar en el acceso al modelo de objetos de proyectos de VBA».",
+    "Aceptar, cerrar Excel por completo y volver a ejecutar la opción 1.",
+]
+
+oPasosMacrosHabilitadas = [
+    "Abre el archivo .xlsm (no el .xlsx).",
+    "Si aparece la barra amarilla «Habilitar contenido», pulsa Habilitar contenido.",
+    "Archivo → Opciones → Centro de confianza → Configuración de macros.",
+    "Usa «Habilitar todas las macros» o «Habilitar macros con notificación».",
+]
+
+_oRutaModulo = Path(__file__).resolve()
+if _oRutaModulo.parent.name.lower() == "app":
+    oDirectorioApp = _oRutaModulo.parent
+    oDirectorio = oDirectorioApp.parent
+else:
+    oDirectorio = _oRutaModulo.parent
+    oDirectorioApp = oDirectorio / "App"
+
+oDirectorioBk = oDirectorio / "BK"
+oDirectorioLog = oDirectorio / "Log"
+oDirectorioVbs = oDirectorioApp / "VBS"
+oDirectorioDb = oDirectorioApp / "DB"
+oDirectorioPs = oDirectorioApp / "PS"
+oArchivoBasMacro = oDirectorioVbs / "consultar_tercero.bas"
+oNombreBasImportacionTemp = "ConsultaTerceros_dian_import.bas"
+oRutaScriptPy = _oRutaModulo
+oArchivoNits = oDirectorio / "NITConsulta.txt"
+oArchivoReemplazarCaracteres = oDirectorio / "ReemplazarCaracteresEspeciales.txt"
+oRutaDb = oDirectorioDb / "TercerosDIAN.db"
+_oCacheReemplazosCaracteres = None
+_oCacheReemplazosCaracteresMtime = None
+oDbTimeout = 30
+oProgresoInstalacion = None
+oClaveCarpetaAppEnv = "DIAN_CARPETA_APP"
+
+# Función para leer variables desde un archivo .env (KEY=valor)
+def LeerArchivoEnv(pRutaArchivo):
+    oVariables = {}
+    if not pRutaArchivo.is_file():
+        return oVariables
+    try:
+        oTexto = pRutaArchivo.read_text(encoding="utf-8")
+    except OSError:
+        return oVariables
+    for oLinea in oTexto.splitlines():
+        oLinea = oLinea.strip()
+        if not oLinea or oLinea.startswith("#"):
+            continue
+        if "=" not in oLinea:
+            continue
+        oNombre, oValor = oLinea.split("=", 1)
+        oNombre = oNombre.strip()
+        oValor = oValor.strip().strip('"').strip("'")
+        if oNombre:
+            oVariables[oNombre] = oValor
+    return oVariables
+
+# Función para ubicar el .env (carpeta DIAN o App)
+def RutaArchivoEnv():
+    for oCandidato in (oDirectorio / ".env", oDirectorioApp / ".env"):
+        if oCandidato.is_file():
+            return oCandidato
+    return oDirectorio / ".env"
+
+# Función para normalizar la ruta del .env a la carpeta que contiene ConsultaTerceros.py
+def ResolverCarpetaApp(pCarpeta):
+    oCarpeta = Path(pCarpeta).expanduser().resolve()
+    if not oCarpeta.is_dir():
+        return None
+    if (oCarpeta / "ConsultaTerceros.py").is_file():
+        return oCarpeta
+    oSubApp = oCarpeta / "App"
+    if (oSubApp / "ConsultaTerceros.py").is_file():
+        return oSubApp
+    return None
+
+# Función para obtener la carpeta App definida en .env (None si no aplica)
+def CarpetaAppDesdeEnv():
+    oVariables = LeerArchivoEnv(RutaArchivoEnv())
+    oValor = (oVariables.get(oClaveCarpetaAppEnv) or "").strip()
+    if not oValor:
+        return None
+    return ResolverCarpetaApp(oValor)
+
+# Función para aplicar rutas de script y base de datos según la carpeta configurada
+def AplicarCarpetaAppConfigurada(pCarpeta):
+    global oDirectorio, oDirectorioApp, oDirectorioDb, oDirectorioVbs, oRutaDb, oRutaScriptPy, oArchivoBasMacro
+    oDirectorioApp = pCarpeta
+    oDirectorio = oDirectorioApp.parent
+    oDirectorioVbs = oDirectorioApp / "VBS"
+    oDirectorioDb = oDirectorioApp / "DB"
+    oRutaDb = oDirectorioDb / "TercerosDIAN.db"
+    oRutaScriptPy = oDirectorioApp / "ConsultaTerceros.py"
+    oArchivoBasMacro = oDirectorioVbs / "consultar_tercero.bas"
+
+# Función para actualizar una clave en .env sin borrar el resto
+def ActualizarClaveEnEnv(pClave, pValor):
+    oRuta = RutaArchivoEnv()
+    oLineas = []
+    if oRuta.is_file():
+        try:
+            oLineas = oRuta.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            oLineas = []
+    oNueva = f'{pClave}="{pValor}"' if " " in pValor else f"{pClave}={pValor}"
+    oReemplazado = False
+    oSalida = []
+    for oLinea in oLineas:
+        if oLinea.strip().startswith(f"{pClave}="):
+            oSalida.append(oNueva)
+            oReemplazado = True
+        else:
+            oSalida.append(oLinea)
+    if not oReemplazado:
+        if oSalida and oSalida[-1].strip():
+            oSalida.append("")
+        oSalida.append(oNueva)
+    try:
+        oRuta.parent.mkdir(parents=True, exist_ok=True)
+        oRuta.write_text("\n".join(oSalida) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+# Función para alinear DIAN_CARPETA_APP con la carpeta App real del proyecto
+def SincronizarDianCarpetaAppEnEnv():
+    oAppReal = _oRutaModulo.parent.resolve()
+    oDesdeEnv = CarpetaAppDesdeEnv()
+    if oDesdeEnv is not None and oDesdeEnv.resolve() == oAppReal:
+        return
+    ActualizarClaveEnEnv(oClaveCarpetaAppEnv, oAppReal.as_posix())
+
+# Función para cargar DIAN_CARPETA_APP desde .env al iniciar el script
+def AplicarConfiguracionEnv():
+    oCarpeta = CarpetaAppDesdeEnv()
+    if oCarpeta is not None:
+        AplicarCarpetaAppConfigurada(oCarpeta)
+
+# Función para la ruta que se incrusta en la macro de Excel
+def ObtenerCarpetaAppParaMacro():
+    oCarpeta = CarpetaAppDesdeEnv()
+    if oCarpeta is not None:
+        return oCarpeta
+    return oDirectorioApp.resolve()
+
+# Función para formatear la carpeta sin barras invertidas problemáticas en VBA
+def RutaCarpetaAppParaVba():
+    return ObtenerCarpetaAppParaMacro().as_posix()
+
+# Función para sustituir marcadores de la plantilla VBA al instalar
+def AplicarMarcadoresPlantillaVba(pCodigo):
+    return pCodigo.replace("__DIAN_CARPETA_APP__", RutaCarpetaAppParaVba())
+
+SincronizarDianCarpetaAppEnEnv()
+AplicarConfiguracionEnv()
+
+# Función para obtener la ruta del archivo de log del día (nombre DD-MM-YYYY.log)
+def ObtenerRutaArchivoLogDelDia():
+    oNombre = datetime.now().strftime("%d-%m-%Y") + ".log"
+    return oDirectorioLog / oNombre
+
+# Función para registrar un evento en el archivo de log del día
+def RegistrarLog(pMensaje, pOrigen="", pNivel="ERROR"):
+    oDirectorioLog.mkdir(parents=True, exist_ok=True)
+    oMarca = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    oLinea = f"{oMarca} | {pNivel}"
+    if pOrigen:
+        oLinea += f" | {pOrigen}"
+    oLinea += f" | {pMensaje}\n"
+    with ObtenerRutaArchivoLogDelDia().open("a", encoding="utf-8") as oArchivo:
+        oArchivo.write(oLinea)
+
+# Función para registrar un error en Log/
+def RegistrarError(pMensaje, pOrigen=""):
+    RegistrarLog(pMensaje, pOrigen, "ERROR")
+
+# Función para informar el avance de la instalación (consola y ventana)
+def NotificarProgreso(pMensaje):
+    if oProgresoInstalacion:
+        oProgresoInstalacion(pMensaje)
+    else:
+        print(pMensaje, flush=True)
+
+# Función para abrir conexión SQLite (timeout y WAL para lecturas concurrentes)
+def ConectarDb():
+    oConexion = sqlite3.connect(oRutaDb, timeout=oDbTimeout)
+    oConexion.execute("PRAGMA journal_mode=WAL")
+    return oConexion
+
+# Función para realizar peticiones HTTP
+def Peticion(pUrl, pData=None, pHeaders=None):
+    import requests
+
+    oData = pData if pData else []
+    oHeaders = pHeaders if pHeaders else {}
+
+    if isinstance(oHeaders, list) and not oHeaders:
+        oHeaders = {}
+
+    oKwargs = {"url": pUrl, "headers": oHeaders}
+
+    if isinstance(oData, dict):
+        if oHeaders.get("Content-Type") == "application/x-www-form-urlencoded":
+            oKwargs["data"] = oData
+        else:
+            oKwargs["json"] = oData
+    elif isinstance(oData, list):
+        oKwargs["json"] = oData
+    elif oData:
+        oKwargs["data"] = oData
+    else:
+        oKwargs["json"] = []
+
+    oResponse = requests.post(**oKwargs)
+    return oResponse
+
+# Función para extraer el contenido entre dos cadenas
+def desde_hasta(pDesde, pHasta, pContenido):
+    oRetorno = pContenido.split(pDesde)
+    if len(oRetorno) > 1:
+        oRetorno = oRetorno[1].split(pHasta)
+        return oRetorno[0]
+    return ""
+
+# Función para leer un valor de la tabla DIAN según la etiqueta visible (personas naturales)
+def ExtraerValorPorEtiquetaDian(pHtml, pEtiqueta):
+    oPatron = (
+        ">"
+        + re.escape(pEtiqueta)
+        + r'</td>\s*<td class="tipoFilaNormalVerde">'
+        + r'(?:<span[^>]*>)?([^<]+)(?:</span>)?'
+    )
+    oCoincidencia = re.search(oPatron, pHtml, re.IGNORECASE)
+    if not oCoincidencia:
+        return ""
+    return oCoincidencia.group(1).strip()
+
+# Función para armar nombre completo de persona natural (la DIAN no usa razonSocial)
+def ArmarNombrePersonaNatural(pHtml):
+    oPrimerApellido = ExtraerValorPorEtiquetaDian(pHtml, "Primer Apellido")
+    oSegundoApellido = ExtraerValorPorEtiquetaDian(pHtml, "Segundo Apellido")
+    oPrimerNombre = ExtraerValorPorEtiquetaDian(pHtml, "Primer Nombre")
+    oSegundoNombre = ExtraerValorPorEtiquetaDian(pHtml, "Otros Nombres")
+    if not oSegundoNombre:
+        oSegundoNombre = ExtraerValorPorEtiquetaDian(pHtml, "Segundo Nombre")
+    if not any((oPrimerApellido, oSegundoApellido, oPrimerNombre, oSegundoNombre)):
+        return ""
+    # Orden: primer apellido, segundo apellido, primer nombre, segundo nombre
+    oPartes = [oPrimerApellido, oSegundoApellido, oPrimerNombre, oSegundoNombre]
+    return " ".join(oParte for oParte in oPartes if oParte).strip()
+
+# Función para extraer razón social (jurídica) o nombre completo (natural) del HTML DIAN
+def ExtraerRazonSocialDesdeHtml(pHtml):
+    oRazon = desde_hasta('razonSocial">', "<", pHtml).strip()
+    if oRazon:
+        return LimpiarRazonSocial(oRazon)
+    return LimpiarRazonSocial(ArmarNombrePersonaNatural(pHtml))
+
+# Función para calcular el dígito de verificación del NIT (algoritmo DIAN)
+def CalcularDvNit(pNit):
+    oPrimos = [3, 7, 13, 17, 19, 23, 29, 37, 41, 43, 47, 53, 59, 67, 71]
+    oNit = "".join(oCar for oCar in str(pNit) if oCar.isdigit())
+    oSuma = 0
+    for oIndice, oDigito in enumerate(reversed(oNit)):
+        oSuma += int(oDigito) * oPrimos[oIndice]
+    oResiduo = oSuma % 11
+    if oResiduo in (0, 1):
+        return str(oResiduo)
+    return str(11 - oResiduo)
+
+# Función para dejar solo el NIT sin dígito de verificación
+def NitSinDv(pNit):
+    oDigitos = "".join(oCar for oCar in str(pNit) if oCar.isdigit())
+    if len(oDigitos) > 1 and CalcularDvNit(oDigitos[:-1]) == oDigitos[-1]:
+        return oDigitos[:-1]
+    return oDigitos
+
+# Función para convertir una fila SQLite en dict de tercero
+def TerceroDesdeFila(pFila):
+    return {
+        "nit": pFila[0],
+        "dv": pFila[1],
+        "razon_social": LimpiarRazonSocial(pFila[2] or ""),
+        "estado": pFila[3],
+        "fecha_modificacion": pFila[4] if len(pFila) > 4 else "",
+    }
+
+# Función para claves posibles del NIT en BD (sin DV y como viene en Excel)
+def ClavesNitParaBusqueda(pNit):
+    oDigitos = "".join(oCar for oCar in str(pNit) if oCar.isdigit())
+    oSinDv = NitSinDv(oDigitos)
+    oClaves = []
+    for oClave in (oSinDv, oDigitos):
+        if oClave and oClave not in oClaves:
+            oClaves.append(oClave)
+    return oClaves
+
+# Función para listar todos los NIT guardados en la base de datos
+def ListarNitsEnBd():
+    InicializarDb()
+    oConexion = ConectarDb()
+    try:
+        oFilas = oConexion.execute(
+            "SELECT nit FROM terceros ORDER BY nit COLLATE NOCASE"
+        ).fetchall()
+        return [oFila[0] for oFila in oFilas if oFila[0]]
+    finally:
+        oConexion.close()
+
+# Función para buscar un tercero en la base de datos por NIT
+def BuscarTerceroEnDb(pNit):
+    oClaves = ClavesNitParaBusqueda(pNit)
+    if not oClaves:
+        return None
+    oConexion = ConectarDb()
+    try:
+        oMejor = None
+        for oClave in oClaves:
+            oFila = oConexion.execute(
+                """
+                SELECT nit, dv, razon_social, estado, fecha_modificacion
+                FROM terceros
+                WHERE nit = ?
+                """,
+                (oClave,),
+            ).fetchone()
+            if not oFila:
+                continue
+            oTercero = TerceroDesdeFila(oFila)
+            if TerceroEnBdListo(oTercero):
+                return oTercero
+            if oMejor is None:
+                oMejor = oTercero
+        return oMejor
+    finally:
+        oConexion.close()
+
+# Función para armar respuesta estándar de un tercero
+def TerceroRespuesta(pNitBase, pDv, pRazonSocial):
+    return {
+        "nit": pNitBase,
+        "dv": pDv,
+        "razon_social": pRazonSocial,
+    }
+
+# Función para respuesta desde fila de base de datos
+def TerceroRespuestaDesdeBd(pTerceroBd, pNitBase):
+    oDv = pTerceroBd.get("dv") or CalcularDvNit(pNitBase)
+    return TerceroRespuesta(pNitBase, oDv, pTerceroBd.get("razon_social") or "")
+
+# Función para persistir el resultado de una consulta DIAN
+def GuardarResultadoConsultaDian(pNit, pNitReferencia):
+    oNit = NitSinDv(pNit)
+    oDv = CalcularDvNit(oNit)
+    oResultado = ConsultaTerceros(pNitReferencia)
+    oRazonSocial = oResultado["razon_social"]
+    if oRazonSocial:
+        GuardarTercero(oNit, oDv, oRazonSocial, "ok", pNitReferencia)
+        return TerceroRespuesta(oNit, oDv, oRazonSocial)
+    GuardarTercero(oNit, oDv, "", "sin_razon_social", pNitReferencia)
+    return TerceroRespuesta(oNit, oDv, "")
+
+# Función para forzar consulta DIAN y reemplazar lo guardado en BD
+def ForzarTerceroDesdeDian(pNit):
+    InicializarDb()
+    oNit = NitSinDv(pNit)
+    if not EsNitValido(oNit):
+        raise ValueError(f"NIT inválido: {pNit}")
+    return GuardarResultadoConsultaDian(oNit, pNit)
+
+# Función usada por Excel (--obtener): primero BD; si no hay registro útil, DIAN y guardar
+def ObtenerTercero(pNit, pForzar=False):
+    if pForzar:
+        return ForzarTerceroDesdeDian(pNit)
+    InicializarDb()
+    oNit = NitSinDv(pNit)
+    if not EsNitValido(oNit):
+        raise ValueError(f"NIT inválido: {pNit}")
+    oTerceroBd = BuscarTerceroEnDb(pNit)
+    if TerceroEnBdListo(oTerceroBd):
+        return TerceroRespuestaDesdeBd(oTerceroBd, oNit)
+    return GuardarResultadoConsultaDian(oNit, pNit)
+
+# Función para descargar un tercero (alias: misma regla BD primero, luego DIAN)
+def DescargarTercero(pNit):
+    return ObtenerTercero(pNit)
+
+# Función para saber si el registro en BD es confiable para las fórmulas normales
+def RecomendacionRegistroBd(pTercero):
+    if not pTercero:
+        return "no_en_bd"
+    if TerceroEnBdListo(pTercero):
+        return "usar_bd"
+    if pTercero.get("estado") in ("sin_razon_social", "error", "error_red"):
+        return "reconsultar_dian"
+    if not (pTercero.get("razon_social") or "").strip():
+        return "reconsultar_dian"
+    return "revisar_manual"
+
+# Función para inspeccionar el registro en BD (sin llamar a la DIAN)
+def ConsultarEstadoTerceroEnBd(pNit):
+    InicializarDb()
+    oTercero = BuscarTerceroEnDb(pNit)
+    if not oTercero:
+        return {
+            "en_bd": False,
+            "estado": "no_en_bd",
+            "fecha_modificacion": "",
+            "dv": "",
+            "razon_social": "",
+            "recomendacion": "reconsultar_dian",
+        }
+    return {
+        "en_bd": True,
+        "nit": oTercero.get("nit"),
+        "estado": oTercero.get("estado") or "",
+        "fecha_modificacion": oTercero.get("fecha_modificacion") or "",
+        "dv": oTercero.get("dv") or "",
+        "razon_social": oTercero.get("razon_social") or "",
+        "recomendacion": RecomendacionRegistroBd(oTercero),
+    }
+
+# Salida TSV para Excel: estado, fecha, acción sugerida, DV, razón social
+def FormatearLineaEstadoBd(pInfo):
+    oMapaAccion = {
+        "usar_bd": "ok_en_bd",
+        "reconsultar_dian": "reemplazar_desde_dian",
+        "revisar_manual": "revisar_o_forzar",
+        "no_en_bd": "consultar_dian",
+    }
+    oAccion = oMapaAccion.get(pInfo.get("recomendacion"), "revisar_o_forzar")
+    return "\t".join(
+        [
+            pInfo.get("estado") or "no_en_bd",
+            pInfo.get("fecha_modificacion") or "",
+            oAccion,
+            FormatearDvSalida(pInfo.get("dv")),
+            (pInfo.get("razon_social") or "").replace("\t", " "),
+        ]
+    )
+
+# Función para mostrar en pantalla el registro de un NIT en la base de datos
+def FormatearTextoEstadoBd(pInfo):
+    if not pInfo.get("en_bd"):
+        return (
+            "No hay registro en TercerosDIAN.db para este NIT.\n\n"
+            "Sugerencia: usa consulta masiva o las fórmulas en Excel para consultar la DIAN."
+        )
+    oSugerencias = {
+        "usar_bd": "Los datos parecen válidos; las fórmulas usarán la base sin llamar a la DIAN.",
+        "reconsultar_dian": "El registro falló antes; al consultar de nuevo se intentará la DIAN.",
+        "revisar_manual": "Revisa el nombre. Si está mal, elimina el NIT de la BD y vuelve a consultar.",
+        "no_en_bd": "Consulta la DIAN para crear el registro.",
+    }
+    oClave = pInfo.get("recomendacion") or "revisar_manual"
+    oNitBase = pInfo.get("nit") or ""
+    oDv = FormatearDvSalida(pInfo.get("dv"))
+    return (
+        f"NIT en base (sin DV): {oNitBase}\n"
+        f"Dígito de verificación: {oDv}\n"
+        f"Razón social / nombre: {pInfo.get('razon_social') or '(vacío)'}\n"
+        f"Estado: {pInfo.get('estado') or '(sin estado)'}\n"
+        f"Última modificación: {pInfo.get('fecha_modificacion') or '(sin fecha)'}\n\n"
+        f"Sugerencia: {oSugerencias.get(oClave, oSugerencias['revisar_manual'])}"
+    )
+
+# Función para eliminar un NIT de la base (permite consultar de nuevo desde cero)
+def EliminarTerceroDeBd(pNit):
+    InicializarDb()
+    oNitBase = NitSinDv(pNit)
+    if not EsNitValido(oNitBase):
+        raise ValueError(f"NIT inválido: {pNit}")
+    oClaves = ClavesNitParaBusqueda(pNit)
+    oFilas = 0
+    oConexion = ConectarDb()
+    try:
+        for oClave in oClaves:
+            oCursor = oConexion.execute("DELETE FROM terceros WHERE nit = ?", (oClave,))
+            oFilas += oCursor.rowcount if oCursor.rowcount else 0
+        oConexion.commit()
+    finally:
+        oConexion.close()
+    return {"nit_base": oNitBase, "filas_eliminadas": oFilas, "claves": oClaves}
+
+# Función para consultar un NIT en la base de datos (menú consola / ventana)
+def ConsultarNitEnBaseDatos(pNit=None):
+    if pNit is None:
+        oNit = input("NIT a consultar en la base de datos: ").strip()
+    else:
+        oNit = str(pNit).strip()
+    if not oNit:
+        print("No ingresaste un NIT.")
+        return
+    oInfo = ConsultarEstadoTerceroEnBd(oNit)
+    print()
+    print(FormatearTextoEstadoBd(oInfo))
+    print()
+
+# Función para eliminar un NIT de la base de datos (menú consola / ventana)
+def EliminarNitDeBaseDatos(pNit=None):
+    if pNit is None:
+        oNit = input("NIT a eliminar de la base de datos: ").strip()
+    else:
+        oNit = str(pNit).strip()
+    if not oNit:
+        print("No ingresaste un NIT.")
+        return
+    oConfirmar = input(
+        f"¿Eliminar de la BD el NIT {oNit} (y claves equivalentes)? [s/N]: "
+    ).strip()
+    if oConfirmar.lower() not in ("s", "si", "sí", "y", "yes"):
+        print("Cancelado.")
+        return
+    try:
+        oResultado = EliminarTerceroDeBd(oNit)
+    except ValueError as oError:
+        print(oError)
+        return
+    if oResultado["filas_eliminadas"] == 0:
+        print(f"No había registros en la BD para {oNit}.")
+        return
+    print(
+        f"Eliminado(s) {oResultado['filas_eliminadas']} registro(s) "
+        f"(NIT base {oResultado['nit_base']}). Ya puedes consultar de nuevo en la DIAN."
+    )
+
+# Función para validar si el tercero en BD tiene datos utilizables
+def TerceroEnBdListo(pTercero):
+    if not pTercero:
+        return False
+    if pTercero["estado"] != "ok":
+        return False
+    return bool(LimpiarRazonSocial(pTercero.get("razon_social") or "").strip())
+
+# Función para quitar filas duplicadas (mismo tercero con/sin DV en la clave nit)
+def EliminarClavesDuplicadasTercero(pNitCanonico, pNitReferencia):
+    oConexion = ConectarDb()
+    try:
+        for oClave in ClavesNitParaBusqueda(pNitReferencia):
+            if oClave == pNitCanonico:
+                continue
+            oConexion.execute("DELETE FROM terceros WHERE nit = ?", (oClave,))
+        oConexion.commit()
+    finally:
+        oConexion.close()
+
+# Función para ubicar ReemplazarCaracteresEspeciales.txt en la raíz del proyecto
+def RutaArchivoCaracteresMalos():
+    return oArchivoReemplazarCaracteres
+
+# Función para leer pares malo=bueno desde ReemplazarCaracteresEspeciales.txt
+def CargarReemplazosCaracteresMalos():
+    global _oCacheReemplazosCaracteres, _oCacheReemplazosCaracteresMtime
+    oRuta = RutaArchivoCaracteresMalos()
+    oMtime = oRuta.stat().st_mtime if oRuta.is_file() else None
+    if _oCacheReemplazosCaracteres is not None and oMtime == _oCacheReemplazosCaracteresMtime:
+        return _oCacheReemplazosCaracteres
+    oPares = []
+    if oRuta.is_file():
+        try:
+            oTexto = oRuta.read_text(encoding="utf-8")
+        except OSError:
+            oTexto = ""
+        for oLinea in oTexto.splitlines():
+            oLinea = oLinea.strip()
+            if not oLinea or oLinea.startswith("#"):
+                continue
+            if "=" not in oLinea:
+                continue
+            oMalo, oBueno = oLinea.split("=", 1)
+            oMalo = oMalo.strip()
+            if oMalo:
+                oPares.append((oMalo, oBueno))
+    oPares.sort(key=lambda pItem: len(pItem[0]), reverse=True)
+    _oCacheReemplazosCaracteres = oPares
+    _oCacheReemplazosCaracteresMtime = oMtime
+    return oPares
+
+# Función para corregir entidades HTML u otros caracteres en la razón social
+def LimpiarRazonSocial(pTexto):
+    if not pTexto:
+        return ""
+    oTexto = str(pTexto)
+    for oMalo, oBueno in CargarReemplazosCaracteresMalos():
+        oTexto = oTexto.replace(oMalo, oBueno)
+    return oTexto
+
+# Función para formatear el DV como número entero en la salida TSV (incluye DV 0)
+def FormatearDvSalida(pDv):
+    if pDv is None:
+        return ""
+    oTexto = str(pDv).strip()
+    if not oTexto:
+        return ""
+    if oTexto.isdigit():
+        return str(int(oTexto))
+    return oTexto
+
+# Función para formatear salida TSV para Excel (dígito de verificación, razón social)
+def FormatearLineaTercero(pTercero):
+    oRazon = LimpiarRazonSocial(pTercero.get("razon_social") or "")
+    oRazon = oRazon.replace("\t", " ").replace("\r", " ").replace("\n", " ")
+    return "\t".join([FormatearDvSalida(pTercero.get("dv")), oRazon])
+
+# Función para imprimir un tercero en formato para la macro de Excel
+def ImprimirLineaTercero(pTercero):
+    print(FormatearLineaTercero(pTercero))
+
+# Clave NIT tal como la usa Excel (solo dígitos de la celda)
+def ClaveNitExcel(pNit):
+    return "".join(oCar for oCar in str(pNit) if oCar.isdigit())
+
+# Línea TSV para precarga en lote (clave NIT + DV + razón social)
+def FormatearLineaTerceroLote(pNitEntrada, pTercero):
+    oRazon = LimpiarRazonSocial(pTercero.get("razon_social") or "")
+    oRazon = oRazon.replace("\t", " ").replace("\r", " ").replace("\n", " ")
+    return "\t".join([ClaveNitExcel(pNitEntrada), FormatearDvSalida(pTercero.get("dv")), oRazon])
+
+# Varios NIT en un solo proceso Python (menos arranques desde Excel)
+def ObtenerTercerosLote(pListaNits):
+    InicializarDb()
+    oLineas = []
+    for oNit in pListaNits:
+        oTexto = str(oNit).strip()
+        if not oTexto:
+            continue
+        try:
+            oResultado = ObtenerTercero(oTexto)
+        except Exception:
+            oResultado = {"dv": "", "razon_social": ""}
+        oLineas.append(FormatearLineaTerceroLote(oTexto, oResultado))
+    return "\n".join(oLineas)
+
+# Función para generar marca de fecha y hora en archivos de instalación
+def GenerarMarcaFechaHora():
+    return datetime.now().strftime("%Y%m%d_%H%M%S")
+
+# Función para ruta del .xlsm con macro: YYYYMMDD_HHMMSS_nombreOriginal.xlsm (misma carpeta del libro)
+def RutaXlsmInstalacion(pRutaOrigen, pMarca):
+    oRuta = Path(pRutaOrigen).resolve()
+    return oRuta.parent / f"{pMarca}_{oRuta.stem}.xlsm"
+
+# Función para crear copia de respaldo del libro de Excel antes de instalar la macro
+# Nombre en BK/: igual al archivo original (ej. Test.xlsx)
+def CrearRespaldoExcel(pRutaArchivo):
+    oRuta = Path(pRutaArchivo).resolve()
+    if not oRuta.is_file():
+        raise FileNotFoundError(f"No existe el archivo: {oRuta}")
+    oDirectorioBk.mkdir(parents=True, exist_ok=True)
+    oRespaldo = oDirectorioBk / oRuta.name
+    shutil.copy2(oRuta, oRespaldo)
+    return oRespaldo
+
+# Función para leer el código VBA de la macro con la ruta del script Python
+def ObtenerCodigoVbaMacro():
+    oPlantilla = oArchivoBasMacro.read_text(encoding="utf-8")
+    oCodigo = AplicarMarcadoresPlantillaVba(oPlantilla)
+    oLineas = [
+        oLinea
+        for oLinea in oCodigo.splitlines()
+        if not oLinea.startswith("Attribute VB_Name")
+    ]
+    return "\r\n".join(oLineas)
+
+# Función para generar un .bas temporal para importar en Excel manualmente (no queda en App/)
+def ExportarBasParaImportacion():
+    oPlantilla = oArchivoBasMacro.read_text(encoding="utf-8")
+    oCodigo = AplicarMarcadoresPlantillaVba(oPlantilla)
+    oDestino = Path(tempfile.gettempdir()) / oNombreBasImportacionTemp
+    oDestino.write_text(oCodigo, encoding="utf-8")
+    return oDestino
+
+# Función para comprobar si Python está disponible en la ruta del sistema
+def PythonEnPath():
+    return shutil.which("python") is not None
+
+# Función para comprobar si Excel permite acceso programático al proyecto VBA
+def ExcelPermiteAccesoVba():
+    try:
+        import win32com.client
+    except ImportError:
+        return False, "pywin32"
+    oExcel = None
+    oLibro = None
+    try:
+        oExcel = win32com.client.Dispatch("Excel.Application")
+        oExcel.Visible = False
+        oExcel.DisplayAlerts = False
+        oLibro = oExcel.Workbooks.Add()
+        _ = oLibro.VBProject.VBComponents.Count
+        return True, None
+    except Exception as oError:
+        oTexto = str(oError)
+        if "proyecto de Visual Basic" in oTexto or "Visual Basic" in oTexto:
+            return False, "vba_trust"
+        return False, oTexto
+    finally:
+        if oLibro is not None:
+            oLibro.Close(SaveChanges=False)
+        if oExcel is not None:
+            oExcel.Quit()
+
+# Función para reunir lo que falta antes o después de instalar la macro
+def RecopilarFaltantesMacro(pRutaArchivo=None, pSoloVerificarLibro=False):
+    oFaltantes = []
+
+    if not PythonEnPath():
+        oFaltantes.append(
+            {
+                "codigo": "python_path",
+                "titulo": "Python no está en el PATH (la macro no podrá llamar al script).",
+                "pasos": [
+                    "Instala Python desde python.org marcando «Add python.exe to PATH».",
+                    "O en terminal verifica: python --version",
+                ],
+            }
+        )
+
+    if not oRutaScriptPy.is_file():
+        oFaltantes.append(
+            {
+                "codigo": "script_py",
+                "titulo": f"No se encuentra ConsultaTerceros.py en {oRutaScriptPy}.",
+                "pasos": [
+                    f"Revisa DIAN_CARPETA_APP en {RutaArchivoEnv()} "
+                    "(carpeta del proyecto o su subcarpeta App, con ConsultaTerceros.py)."
+                ],
+            }
+        )
+
+    if not oArchivoBasMacro.is_file():
+        oFaltantes.append(
+            {
+                "codigo": "bas_plantilla",
+                "titulo": f"Falta la plantilla {oArchivoBasMacro.name}.",
+                "pasos": [f"Restaura consultar_tercero.bas en la carpeta {oDirectorioVbs}."],
+            }
+        )
+
+    try:
+        import win32com.client  # noqa: F401
+    except ImportError:
+        oFaltantes.append(
+            {
+                "codigo": "pywin32",
+                "titulo": "No está instalado pywin32 (instalación automática en Excel).",
+                "pasos": ["En terminal ejecuta: python -m pip install pywin32"],
+            }
+        )
+
+    if not pSoloVerificarLibro:
+        oPermite, oMotivo = ExcelPermiteAccesoVba()
+        if not oPermite:
+            if oMotivo == "pywin32":
+                pass
+            elif oMotivo == "vba_trust":
+                oFaltantes.append(
+                    {
+                        "codigo": "vba_trust",
+                        "titulo": "Excel bloquea incrustar el .bas por programación (acceso VBA no confiable).",
+                        "pasos": list(oPasosConfianzaVba),
+                    }
+                )
+            else:
+                oFaltantes.append(
+                    {
+                        "codigo": "excel_vba",
+                        "titulo": f"Excel no permitió abrir el proyecto VBA: {oMotivo}",
+                        "pasos": list(oPasosConfianzaVba),
+                    }
+                )
+
+    if pRutaArchivo:
+        oRuta = Path(pRutaArchivo).resolve()
+        if not oRuta.is_file():
+            oFaltantes.append(
+                {
+                    "codigo": "archivo",
+                    "titulo": f"No existe el archivo: {oRuta}",
+                    "pasos": ["Comprueba la ruta que escribiste en la opción 1."],
+                }
+            )
+        elif oRuta.suffix.lower() not in (".xlsx", ".xlsm", ".xls"):
+            oFaltantes.append(
+                {
+                    "codigo": "extension",
+                    "titulo": "El archivo no es un Excel válido (.xlsx, .xlsm o .xls).",
+                    "pasos": ["Indica la ruta completa del libro de Excel."],
+                }
+            )
+        else:
+            if pSoloVerificarLibro:
+                oLibroMacros = BuscarLibroConMacros(oRuta)
+                if oRuta.suffix.lower() == ".xlsx" and not oLibroMacros:
+                    oFaltantes.append(
+                        {
+                            "codigo": "solo_xlsx",
+                            "titulo": "Solo tienes .xlsx: las macros no funcionan en ese formato.",
+                            "pasos": [
+                                "Instala la macro (opción 1); si falla, importa el .bas temporal que se genera.",
+                                "Se generará un .xlsm con fecha, hora y nombre original (ej. 20260412_161530_Test.xlsm).",
+                            ]
+                            + list(oPasosMacrosHabilitadas),
+                        }
+                    )
+                elif oRuta.suffix.lower() == ".xlsx" and oLibroMacros:
+                    oFaltantes.append(
+                        {
+                            "codigo": "abrir_xlsm",
+                            "titulo": f"Debes trabajar en {oLibroMacros.name}, no en el .xlsx.",
+                            "pasos": [
+                                f"Cierra {oRuta.name} y abre: {oLibroMacros}",
+                            ],
+                        }
+                    )
+                oLibro = oLibroMacros if oLibroMacros and oRuta.suffix.lower() == ".xlsx" else oRuta
+                if oLibro.is_file() and oLibro.suffix.lower() in (".xlsm", ".xls") and not LibroTieneMacros(oLibro):
+                    oFaltantes.append(
+                        {
+                            "codigo": "sin_vba",
+                            "titulo": f"{oLibro.name} no contiene la macro consultar_tercero.",
+                            "pasos": [
+                                "Ejecuta opción 1 con acceso VBA confiable, o importa el .bas temporal indicado al fallar.",
+                            ],
+                        }
+                    )
+
+    return oFaltantes
+
+# Función para mostrar en rojo los faltantes y los pasos para corregirlos
+def MostrarFaltantesMacro(pFaltantes):
+    if not pFaltantes:
+        ImprimirVerde("No se detectaron bloqueos para la instalación o uso de la macro.")
+        return False
+    ImprimirRojo("")
+    ImprimirRojo("=== FALTA CONFIGURAR / CORREGIR ===")
+    for oIndice, oItem in enumerate(pFaltantes, start=1):
+        ImprimirRojo(f"{oIndice}. {oItem['titulo']}")
+        for oPaso in oItem["pasos"]:
+            ImprimirRojo(f"   → {oPaso}")
+    ImprimirRojo("")
+    return True
+
+# Función para localizar un .xlsm con macros generado desde el mismo libro base
+def BuscarLibroConMacros(pRutaOrigen):
+    oRuta = Path(pRutaOrigen).resolve()
+    oCandidatos = []
+    oLegacy = oRuta.with_suffix(".xlsm")
+    if oLegacy.is_file():
+        oCandidatos.append(oLegacy)
+    oCandidatos.extend(oRuta.parent.glob(f"*_{oRuta.stem}.xlsm"))
+    oVistos = set()
+    oUnicos = []
+    for oArchivo in oCandidatos:
+        oClave = oArchivo.resolve()
+        if oClave in oVistos:
+            continue
+        oVistos.add(oClave)
+        oUnicos.append(oArchivo)
+    for oArchivo in sorted(oUnicos, key=lambda p: p.stat().st_mtime, reverse=True):
+        if LibroTieneMacros(oArchivo):
+            return oArchivo
+    return None
+
+# Función para comprobar si un libro tiene macros VBA embebidas
+def LibroTieneMacros(pRutaArchivo):
+    oRuta = Path(pRutaArchivo).resolve()
+    if oRuta.suffix.lower() not in (".xlsm", ".xlam", ".xls"):
+        return False
+    if not oRuta.is_file():
+        return False
+    with zipfile.ZipFile(oRuta) as oZip:
+        return any("vbaProject.bin" in oNombre for oNombre in oZip.namelist())
+
+# Función para informar si la instalación en el libro quedó lista (OK verde o pasos en rojo)
+def InformarResultadoInstalacionMacro(pRutaArchivo):
+    oFaltantes = RecopilarFaltantesMacro(pRutaArchivo, pSoloVerificarLibro=True)
+    if MostrarFaltantesMacro(oFaltantes):
+        for oItem in oFaltantes:
+            RegistrarError(oItem["titulo"], "Verificar macro")
+        oBas = ExportarBasParaImportacion()
+        ImprimirAmarillo(f"Módulo para importar manualmente: {oBas}")
+        MostrarInstalacionManual(oBas)
+        return False
+    ImprimirVerde(f"OK — Macro instalada. Abre este archivo: {Path(pRutaArchivo).resolve()}")
+    ImprimirVerde(
+        "En Excel (NIT en A): =consultar_tercero(A2) rellena DV y razón social a la derecha; "
+        "o =consultar_tercero_dv(A2) y =consultar_tercero_razon(A2) en columnas separadas"
+    )
+    ImprimirVerde("El .xlsx original no se modifica; usa siempre el .xlsm con fecha y hora en el nombre.")
+    return True
+
+# Función para mostrar pasos de instalación manual cuando Excel bloquea el acceso VBA
+def MostrarInstalacionManual(pRutaBas):
+    ImprimirAmarillo("")
+    ImprimirAmarillo("--- Instalación manual del módulo .bas ---")
+    oPasos = [
+        f"Alt + F11 → Archivo → Importar archivo → {pRutaBas}",
+        "Archivo → Guardar como → Libro habilitado para macros (.xlsm)",
+        "Nombre sugerido: YYYYMMDD_HHMMSS_nombreOriginal.xlsm (fecha, hora y nombre del libro).",
+        "Cierra y abre ese .xlsm; habilita contenido si Excel lo pide.",
+        "Una fórmula: =consultar_tercero(A1) (DV + razón social) | "
+        "O dos: =consultar_tercero_dv(A1) y =consultar_tercero_razon(A1)",
+    ]
+    for oPaso in oPasos:
+        ImprimirAmarillo(f"  → {oPaso}")
+
+# Función para quitar el módulo de macro previo del libro si existe
+def QuitarModuloTerceros(oLibro):
+    oProyecto = oLibro.VBProject
+    for oIndice in range(oProyecto.VBComponents.Count, 0, -1):
+        oComponente = oProyecto.VBComponents(oIndice)
+        if oComponente.Name == "ModuloTercerosDIAN":
+            oProyecto.VBComponents.Remove(oComponente)
+            break
+
+# Función para instalar la macro consultar_tercero en un archivo de Excel
+def InstalarMacroEnArchivo(pRutaArchivo=None):
+    HabilitarColorConsola()
+
+    if not pRutaArchivo:
+        pRutaArchivo = input("Ruta del archivo Excel (.xlsx o .xlsm): ").strip().strip('"')
+
+    NotificarProgreso("Verificando requisitos y el archivo de Excel...")
+    oFaltantes = RecopilarFaltantesMacro(pRutaArchivo, pSoloVerificarLibro=False)
+    oCodigos = {oItem["codigo"] for oItem in oFaltantes}
+    if oFaltantes:
+        MostrarFaltantesMacro(oFaltantes)
+
+    if "archivo" in oCodigos or "extension" in oCodigos:
+        for oItem in oFaltantes:
+            RegistrarError(oItem["titulo"], "Instalar macro")
+        return False
+
+    if "vba_trust" in oCodigos or "pywin32" in oCodigos or "script_py" in oCodigos or "bas_plantilla" in oCodigos:
+        for oItem in oFaltantes:
+            RegistrarError(oItem["titulo"], "Instalar macro")
+        oBasListo = ExportarBasParaImportacion()
+        ImprimirAmarillo(f"Módulo listo para importar a mano: {oBasListo}")
+        MostrarInstalacionManual(oBasListo)
+        return False
+
+    if "python_path" in oCodigos:
+        return False
+
+    oRuta = Path(pRutaArchivo).resolve()
+
+    try:
+        import win32com.client
+    except ImportError:
+        return False
+
+    oMarca = GenerarMarcaFechaHora()
+
+    try:
+        NotificarProgreso("Creando respaldo en la carpeta BK...")
+        oRespaldo = CrearRespaldoExcel(oRuta)
+    except OSError as oError:
+        oMensaje = f"No se pudo crear el respaldo: {oError}"
+        print(oMensaje)
+        RegistrarError(oMensaje, "Instalar macro")
+        return False
+
+    NotificarProgreso(f"Respaldo creado: {oRespaldo}")
+    print(
+        "Se modificará el archivo con Excel. El riesgo de daño es bajo con respaldo, "
+        "pero si se corta la luz o Excel falla, restaura desde la copia con fecha."
+    )
+
+    oExcel = None
+    oLibro = None
+    try:
+        NotificarProgreso("Abriendo Excel (puede tardar unos segundos)...")
+        oExcel = win32com.client.Dispatch("Excel.Application")
+        oExcel.Visible = False
+        oExcel.DisplayAlerts = False
+        NotificarProgreso("Cargando el libro seleccionado...")
+        oLibro = oExcel.Workbooks.Open(str(oRuta))
+        NotificarProgreso("Agregando macro consultar_tercero al proyecto VBA...")
+        QuitarModuloTerceros(oLibro)
+        oModulo = oLibro.VBProject.VBComponents.Add(1)
+        oModulo.Name = "ModuloTercerosDIAN"
+        oModulo.CodeModule.AddFromString(ObtenerCodigoVbaMacro())
+
+        oRutaSalida = RutaXlsmInstalacion(oRuta, oMarca)
+
+        NotificarProgreso(f"Guardando {oRutaSalida.name} con macros...")
+        if oRutaSalida.exists():
+            oRutaSalida.unlink()
+        oLibro.SaveAs(str(oRutaSalida), FileFormat=52)
+
+        NotificarProgreso("Comprobando que la macro quedó instalada...")
+        return InformarResultadoInstalacionMacro(str(oRutaSalida))
+    except Exception as oError:
+        oTexto = str(oError)
+        if "proyecto de Visual Basic" in oTexto or "Visual Basic" in oTexto:
+            oFaltantesVba = [
+                {
+                    "codigo": "vba_trust",
+                    "titulo": "Excel bloqueó incrustar el .bas durante el guardado.",
+                    "pasos": list(oPasosConfianzaVba),
+                }
+            ]
+            MostrarFaltantesMacro(oFaltantesVba)
+        else:
+            ImprimirRojo(f"No se pudo instalar la macro: {oError}")
+        oBasListo = ExportarBasParaImportacion()
+        ImprimirAmarillo(f"Módulo para importar manualmente: {oBasListo}")
+        MostrarInstalacionManual(oBasListo)
+        ImprimirAmarillo(f"Respaldo del libro: {oRespaldo}")
+        RegistrarError(f"{oError}\n{traceback.format_exc()}", "Instalar macro")
+        return False
+    finally:
+        if oLibro is not None:
+            oLibro.Close(SaveChanges=False)
+        if oExcel is not None:
+            oExcel.Quit()
+
+# Función para mostrar el menú principal al ejecutar el script sin argumentos
+def MostrarMenu():
+    HabilitarColorConsola()
+    while True:
+        print()
+        print("=== Herramientas DIAN — Consulta terceros ===")
+        print("1. Instalar macro en archivo")
+        print("2. Consulta masiva")
+        print("3. Consultar NIT en la base de datos")
+        print("4. Eliminar NIT de la base de datos (volver a consultar)")
+        print("0. Salir")
+        oOpcion = input("Opción: ").strip()
+        if oOpcion == "1":
+            InstalarMacroEnArchivo()
+        elif oOpcion == "2":
+            ProcesarConsultasMasivas()
+        elif oOpcion == "3":
+            ConsultarNitEnBaseDatos()
+        elif oOpcion == "4":
+            EliminarNitDeBaseDatos()
+        elif oOpcion == "0":
+            break
+        else:
+            print("Opción no válida.")
+
+# Función para quitar códigos de color ANSI del texto mostrado en la ventana
+def LimpiarAnsi(pTexto):
+    return re.sub(r"\033\[[0-9;]*m", "", pTexto)
+
+# Función para ejecutar una acción capturando la salida de consola (modo ventana)
+def EjecutarCapturandoSalida(pFuncion, *pArgs):
+    oBuffer = io.StringIO()
+    with contextlib.redirect_stdout(oBuffer), contextlib.redirect_stderr(oBuffer):
+        oResultado = pFuncion(*pArgs)
+    return oResultado, oBuffer.getvalue()
+
+# Función para convertir un dibujo ASCII en coordenadas de píxeles (iconos GUI)
+def _PixelesDesdePatron(pFilas, pCarPixel="X"):
+    oPixeles = set()
+    for oY, oFila in enumerate(pFilas):
+        for oX, oCar in enumerate(oFila):
+            if oCar == pCarPixel:
+                oPixeles.add((oX, oY))
+    return oPixeles
+
+# Función para crear un PhotoImage PPM (icono pequeño para botones tkinter)
+def _PpmIconoGui(pVentana, pTam, pRgbFondo, pRgbFrente, pPixeles):
+    import tkinter as tk
+
+    oDatos = bytearray()
+    for oY in range(pTam):
+        for oX in range(pTam):
+            if (oX, oY) in pPixeles:
+                oDatos.extend(pRgbFrente)
+            else:
+                oDatos.extend(pRgbFondo)
+    oHeader = f"PPM\n{pTam} {pTam}\n255\n".encode()
+    return tk.PhotoImage(
+        data=oHeader + bytes(oDatos),
+        format="ppm",
+        master=pVentana,
+    )
+
+# Función para generar iconos de la barra de botones (mantener referencias vivas en la ventana)
+def CrearIconosBotonesGui(pVentana):
+    import tkinter as tk
+
+    oTam = 16
+    oBlanco = (255, 255, 255)
+    oPatrones = {
+        "instalar": (
+            (33, 115, 70),
+            _PixelesDesdePatron(
+                [
+                    "....XXXXXXX.....",
+                    "....X.......X...",
+                    "....XXXXXXX.....",
+                    "....X.......X...",
+                    "....XXXXXXX.....",
+                    "................",
+                    "..XXXXXXXXXXX...",
+                    "..X.........X...",
+                    "..X.........X...",
+                    "..XXXXXXXXXXX...",
+                ]
+            ),
+        ),
+        "masiva": (
+            (0, 102, 170),
+            _PixelesDesdePatron(
+                [
+                    "................",
+                    "..XXXXXXXXXXXX..",
+                    "................",
+                    "..XXXXXXXXXXXX..",
+                    "................",
+                    "..XXXXXXXXXXXX..",
+                    "................",
+                    "..XXXXXXXXXXXX..",
+                    "................",
+                ]
+            ),
+        ),
+        "reconsultar": (
+            (200, 110, 15),
+            _PixelesDesdePatron(
+                [
+                    ".....XXXX.......",
+                    "..XXX....XXX....",
+                    ".XX........XX...",
+                    ".X..........X...",
+                    ".....XXXX.......",
+                    ".......XXXX.....",
+                    "...XX........XX.",
+                    "...XX........XX.",
+                    "....XXX....XXX..",
+                    ".......XXXX.....",
+                ]
+            ),
+        ),
+        "recargar": (
+            (88, 88, 88),
+            _PixelesDesdePatron(
+                [
+                    "....XXXXXX......",
+                    "...XX....XX.....",
+                    "..XX......XX....",
+                    "..XX......XX....",
+                    "...XX....XX.....",
+                    "....XXXXXX......",
+                    "......XX........",
+                    "......XX........",
+                    "......XX........",
+                    "....XXXXXX......",
+                ]
+            ),
+        ),
+        "borrar": (
+            (183, 45, 45),
+            _PixelesDesdePatron(
+                [
+                    "....XXXXXX......",
+                    "...XXXXXXXX.....",
+                    "...XX....XX.....",
+                    "...XX....XX.....",
+                    "...XX....XX.....",
+                    "...XXXXXXXX.....",
+                    "....XX..XX......",
+                    ".....XXXX.......",
+                    "................",
+                ]
+            ),
+        ),
+        "salir": (
+            (70, 70, 70),
+            _PixelesDesdePatron(
+                [
+                    "................",
+                    "..XX........XX..",
+                    "...XX......XX...",
+                    "....XX....XX....",
+                    ".....XX..XX.....",
+                    ".....XX..XX.....",
+                    "....XX....XX....",
+                    "...XX......XX...",
+                    "..XX........XX..",
+                    "................",
+                ]
+            ),
+        ),
+        "limpiar": (
+            (100, 100, 100),
+            _PixelesDesdePatron(
+                [
+                    "................",
+                    ".......XX.......",
+                    "......XXXX......",
+                    ".....XXXXXX.....",
+                    "....XXXXXXXX....",
+                    "...XXXXXXXXXX...",
+                    "..XXXXXXXXXXXX..",
+                    "................",
+                ]
+            ),
+        ),
+    }
+    oIconos = {}
+    oReferencias = []
+    for oNombre, (oRgbFondo, oPixeles) in oPatrones.items():
+        oFondo = (
+            min(255, oRgbFondo[0] + 40),
+            min(255, oRgbFondo[1] + 40),
+            min(255, oRgbFondo[2] + 40),
+        )
+        oImg = _PpmIconoGui(pVentana, oTam, oFondo, oBlanco, oPixeles)
+        oIconos[oNombre] = oImg
+        oReferencias.append(oImg)
+    return oIconos, oReferencias
+
+# Función para centrar una ventana tkinter en la pantalla
+def CentrarVentanaTk(pVentana, pAncho, pAlto):
+    pVentana.update_idletasks()
+    oX = (pVentana.winfo_screenwidth() - pAncho) // 2
+    oY = (pVentana.winfo_screenheight() - pAlto) // 2
+    oX = max(0, oX)
+    oY = max(0, oY)
+    pVentana.geometry(f"{pAncho}x{pAlto}+{oX}+{oY}")
+
+# Función para mostrar el menú en ventana sin consola CMD
+def MostrarMenuGui():
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, scrolledtext, simpledialog, ttk
+
+    oAnchoVentana = 720
+    oAltoVentana = 580
+    oVentana = tk.Tk()
+    oVentana.title("Herramientas DIAN — Consulta terceros")
+    oVentana.minsize(560, 480)
+    CentrarVentanaTk(oVentana, oAnchoVentana, oAltoVentana)
+
+    oMarco = tk.Frame(oVentana, padx=12, pady=12)
+    oMarco.pack(fill=tk.BOTH, expand=True)
+
+    oTitulo = tk.Label(oMarco, text="Herramientas DIAN — Consulta terceros", font=("Segoe UI", 12, "bold"))
+    oTitulo.pack(anchor=tk.W, pady=(0, 4))
+
+    oEstado = tk.Label(oMarco, text="Listo.", font=("Segoe UI", 10), fg="#333333")
+    oEstado.pack(anchor=tk.W, pady=(0, 6))
+
+    tk.Label(
+        oMarco,
+        text="NIT para consulta masiva (uno por línea; se guardan en NITConsulta.txt):",
+        font=("Segoe UI", 9),
+    ).pack(anchor=tk.W, pady=(0, 4))
+
+    oTextoNits = scrolledtext.ScrolledText(oMarco, height=8, wrap=tk.NONE, font=("Consolas", 10))
+    oTextoNits.pack(fill=tk.BOTH, expand=False, pady=(0, 8))
+    oTextoNits.insert(tk.END, LeerTextoArchivoNits())
+
+    oIconosGui, oRefsIconosGui = CrearIconosBotonesGui(oVentana)
+    oVentana._iconos_botones_gui = oRefsIconosGui
+
+    oMarcoRegistro = tk.Frame(oMarco)
+    oMarcoRegistro.pack(fill=tk.X, pady=(0, 4))
+    tk.Label(oMarcoRegistro, text="Registro del proceso:", font=("Segoe UI", 9)).pack(side=tk.LEFT)
+    oBotonLimpiarLog = tk.Button(
+        oMarcoRegistro,
+        text=" Limpiar registro",
+        image=oIconosGui["limpiar"],
+        compound=tk.LEFT,
+        padx=4,
+        pady=1,
+    )
+    oBotonLimpiarLog.pack(side=tk.RIGHT)
+
+    oLog = scrolledtext.ScrolledText(oMarco, height=11, wrap=tk.WORD, font=("Consolas", 10))
+    oLog.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
+    oLog.configure(state=tk.DISABLED)
+
+    def AnexarLog(pTexto):
+        oLog.configure(state=tk.NORMAL)
+        oLog.insert(tk.END, LimpiarAnsi(pTexto))
+        if pTexto and not pTexto.endswith("\n"):
+            oLog.insert(tk.END, "\n")
+        oLog.see(tk.END)
+        oLog.configure(state=tk.DISABLED)
+
+    def LimpiarRegistro():
+        oLog.configure(state=tk.NORMAL)
+        oLog.delete("1.0", tk.END)
+        oLog.configure(state=tk.DISABLED)
+        oEstado.configure(text="Registro limpiado.")
+
+    oBotonLimpiarLog.configure(command=LimpiarRegistro)
+
+    def EstablecerBotones(pActivo):
+        oEstadoBoton = tk.NORMAL if pActivo else tk.DISABLED
+        oBotonInstalar.configure(state=oEstadoBoton)
+        oBotonMasiva.configure(state=oEstadoBoton)
+        oBotonReconsultarDb.configure(state=oEstadoBoton)
+        oBotonRecargar.configure(state=oEstadoBoton)
+        oBotonBorrar.configure(state=oEstadoBoton)
+
+    def EjecutarTareaEnFondo(pTitulo, pMensajeInicial, pFuncion, pArgs, pAlFinalizar):
+        oCola = queue.Queue()
+
+        class oEscritorLog(io.TextIOBase):
+            def write(self, pTexto):
+                if pTexto:
+                    oCola.put(("log", pTexto))
+                return len(pTexto) if pTexto else 0
+
+            def flush(self):
+                pass
+
+        def oHiloProgreso(pMensaje):
+            oCola.put(("estado", pMensaje))
+
+        def oTrabajo():
+            global oProgresoInstalacion
+            oProgresoInstalacion = oHiloProgreso
+            try:
+                with contextlib.redirect_stdout(oEscritorLog()), contextlib.redirect_stderr(oEscritorLog()):
+                    oResultado = pFuncion(*pArgs)
+                oCola.put(("fin", oResultado))
+            except Exception as oError:
+                RegistrarError(f"{oError}\n{traceback.format_exc()}", pTitulo)
+                oCola.put(("error", str(oError)))
+            finally:
+                oProgresoInstalacion = None
+
+        oProgreso = tk.Toplevel(oVentana)
+        oProgreso.title(pTitulo)
+        oProgreso.geometry("460x140")
+        oProgreso.resizable(False, False)
+        oProgreso.transient(oVentana)
+        oProgreso.grab_set()
+
+        tk.Label(oProgreso, text=pMensajeInicial, font=("Segoe UI", 10), wraplength=420).pack(
+            padx=16, pady=(16, 8)
+        )
+        oEtiquetaProgreso = tk.Label(oProgreso, text="Iniciando...", font=("Segoe UI", 9), fg="#0066cc")
+        oEtiquetaProgreso.pack(padx=16, pady=(0, 8))
+        oBarra = ttk.Progressbar(oProgreso, mode="indeterminate", length=400)
+        oBarra.pack(padx=16, pady=(0, 16))
+        oBarra.start(12)
+
+        EstablecerBotones(False)
+        oEstado.configure(text=pMensajeInicial)
+
+        threading.Thread(target=oTrabajo, daemon=True).start()
+
+        def oRevisarCola():
+            try:
+                while True:
+                    oTipo, oDato = oCola.get_nowait()
+                    if oTipo == "estado":
+                        oEtiquetaProgreso.configure(text=oDato)
+                        oEstado.configure(text=oDato)
+                        AnexarLog(oDato)
+                    elif oTipo == "log":
+                        AnexarLog(oDato)
+                    elif oTipo == "fin":
+                        oBarra.stop()
+                        oProgreso.destroy()
+                        EstablecerBotones(True)
+                        oEstado.configure(text="Listo.")
+                        pAlFinalizar(oDato)
+                        return
+                    elif oTipo == "error":
+                        oBarra.stop()
+                        oProgreso.destroy()
+                        EstablecerBotones(True)
+                        oEstado.configure(text="Error.")
+                        AnexarLog(f"Error: {oDato}")
+                        messagebox.showerror(pTitulo, oDato)
+                        return
+            except queue.Empty:
+                pass
+            oVentana.after(120, oRevisarCola)
+
+        oVentana.after(120, oRevisarCola)
+
+    def AccionInstalar():
+        oRuta = filedialog.askopenfilename(
+            title="Elegir libro de Excel",
+            filetypes=[("Excel", "*.xlsx;*.xlsm;*.xls"), ("Todos", "*.*")],
+            initialdir=str(oDirectorio),
+        )
+        if not oRuta:
+            return
+        AnexarLog(f"--- Instalando macro en: {oRuta} ---")
+
+        def oTerminarInstalar(pOk):
+            if pOk:
+                messagebox.showinfo("Instalación", "OK — Macro instalada correctamente.")
+            else:
+                messagebox.showerror("Instalación", "No se completó. Revisa el registro.")
+
+        EjecutarTareaEnFondo(
+            "Instalando macro",
+            "Agregando macro al archivo Excel, por favor espere...",
+            InstalarMacroEnArchivo,
+            (oRuta,),
+            oTerminarInstalar,
+        )
+
+    def AccionMasiva():
+        oContenido = oTextoNits.get("1.0", tk.END)
+        if not oContenido.strip():
+            messagebox.showwarning("Consulta masiva", "Pega o escribe al menos un NIT.")
+            return
+        AnexarLog("--- Consulta masiva (desde ventana) ---")
+
+        def oTerminarMasiva(_):
+            messagebox.showinfo("Consulta masiva", "Proceso finalizado. Revisa el registro.")
+
+        EjecutarTareaEnFondo(
+            "Consulta masiva",
+            "Consultando NIT en la DIAN, por favor espere...",
+            ProcesarConsultasMasivas,
+            (oContenido,),
+            oTerminarMasiva,
+        )
+
+    def AccionReconsultarDb():
+        oNits = ListarNitsEnBd()
+        if not oNits:
+            messagebox.showinfo(
+                "Reconsultar DB",
+                "No hay registros en TercerosDIAN.db.",
+                parent=oVentana,
+            )
+            return
+        if not messagebox.askyesno(
+            "Reconsultar DB",
+            f"Se consultará de nuevo la DIAN para los {len(oNits)} NIT guardados en la base\n"
+            "y se guardará cada actualización (reemplaza razón social, DV y estado).\n\n"
+            "Puede tardar varios minutos. ¿Continuar?",
+            parent=oVentana,
+        ):
+            return
+        AnexarLog("--- Reconsultar DB (forzar DIAN en todos los registros) ---")
+
+        def oTerminarReconsulta(pResumen):
+            if isinstance(pResumen, dict) and pResumen.get("total", 0) > 0:
+                messagebox.showinfo(
+                    "Reconsultar DB",
+                    f"Proceso finalizado.\n\n"
+                    f"Actualizados OK: {pResumen.get('ok', 0)}\n"
+                    f"Con problemas: {pResumen.get('fallos', 0)}\n"
+                    f"Total en BD: {pResumen.get('total', 0)}\n\n"
+                    "Revisa el registro para el detalle.",
+                    parent=oVentana,
+                )
+            elif isinstance(pResumen, dict):
+                messagebox.showinfo(
+                    "Reconsultar DB",
+                    "No había registros para reconsultar.",
+                    parent=oVentana,
+                )
+            else:
+                messagebox.showinfo(
+                    "Reconsultar DB",
+                    "Proceso finalizado. Revisa el registro.",
+                    parent=oVentana,
+                )
+
+        EjecutarTareaEnFondo(
+            "Reconsultar DB",
+            f"Reconsultando {len(oNits)} NIT en la DIAN y guardando en la base...",
+            ProcesarReconsultaBd,
+            (),
+            oTerminarReconsulta,
+        )
+
+    def AccionRecargarArchivo():
+        oTextoNits.delete("1.0", tk.END)
+        oTextoNits.insert(tk.END, LeerTextoArchivoNits())
+        AnexarLog(f"Texto cargado desde {oArchivoNits}")
+
+    def AccionBorrarArchivo():
+        if not messagebox.askyesno(
+            "Borrar contenido",
+            f"¿Vaciar el cuadro de NIT y el archivo {oArchivoNits.name}?",
+        ):
+            return
+        BorrarArchivoNits()
+        oTextoNits.delete("1.0", tk.END)
+        oTextoNits.insert(tk.END, LeerTextoArchivoNits())
+        AnexarLog(f"Contenido borrado. Archivo actualizado: {oArchivoNits}")
+
+    def AccionConsultarNitEnBd():
+        oNit = simpledialog.askstring(
+            "Consultar en base de datos",
+            "NIT (solo dígitos):",
+            parent=oVentana,
+        )
+        if not oNit or not str(oNit).strip():
+            return
+        oNit = str(oNit).strip()
+        AnexarLog(f"--- Consulta en BD: {oNit} ---")
+        oInfo = ConsultarEstadoTerceroEnBd(oNit)
+        oTexto = FormatearTextoEstadoBd(oInfo)
+        AnexarLog(oTexto.replace("\n\n", "\n"))
+        messagebox.showinfo("Registro en base de datos", oTexto, parent=oVentana)
+
+    def AccionEliminarNitDeBd():
+        oNit = simpledialog.askstring(
+            "Eliminar de la base de datos",
+            "NIT a eliminar (podrás consultar la DIAN de nuevo):",
+            parent=oVentana,
+        )
+        if not oNit or not str(oNit).strip():
+            return
+        oNit = str(oNit).strip()
+        if not messagebox.askyesno(
+            "Confirmar eliminación",
+            f"¿Eliminar de TercerosDIAN.db el NIT {oNit}?\n\n"
+            "Las fórmulas en Excel volverán a consultar la DIAN para ese NIT.",
+            parent=oVentana,
+        ):
+            return
+        try:
+            oResultado = EliminarTerceroDeBd(oNit)
+        except ValueError as oError:
+            messagebox.showerror("NIT inválido", str(oError), parent=oVentana)
+            return
+        if oResultado["filas_eliminadas"] == 0:
+            oMensaje = f"No había registros en la BD para {oNit}."
+        else:
+            oMensaje = (
+                f"Se eliminaron {oResultado['filas_eliminadas']} registro(s).\n"
+                f"NIT base: {oResultado['nit_base']}"
+            )
+        AnexarLog(f"--- Eliminar de BD: {oNit} — {oMensaje} ---")
+        messagebox.showinfo("Base de datos", oMensaje, parent=oVentana)
+
+    oMenuBarra = tk.Menu(oVentana)
+    oMenuBd = tk.Menu(oMenuBarra, tearoff=0)
+    oMenuBd.add_command(
+        label="Consultar NIT en la base de datos",
+        command=AccionConsultarNitEnBd,
+    )
+    oMenuBd.add_command(
+        label="Eliminar NIT de la base de datos",
+        command=AccionEliminarNitDeBd,
+    )
+    oMenuBd.add_separator()
+    oMenuBd.add_command(label="Reconsultar DB", command=AccionReconsultarDb)
+    oMenuBarra.add_cascade(label="Base de datos", menu=oMenuBd)
+    oVentana.config(menu=oMenuBarra)
+
+    oMarcoBotones = tk.Frame(oMarco)
+    oMarcoBotones.pack(fill=tk.X)
+
+    def _BotonAccion(pMarco, pClaveIcono, pTexto, pComando, pLado=tk.LEFT, pPadx=(0, 6)):
+        oBtn = tk.Button(
+            pMarco,
+            text=f" {pTexto}",
+            image=oIconosGui[pClaveIcono],
+            compound=tk.LEFT,
+            command=pComando,
+            padx=6,
+            pady=2,
+        )
+        oBtn.pack(side=pLado, padx=pPadx)
+        return oBtn
+
+    oBotonInstalar = _BotonAccion(
+        oMarcoBotones, "instalar", "Instalar macro en Excel", AccionInstalar
+    )
+    oBotonMasiva = _BotonAccion(oMarcoBotones, "masiva", "Consultar masivos", AccionMasiva)
+    oBotonReconsultarDb = _BotonAccion(
+        oMarcoBotones, "reconsultar", "Reconsultar DB", AccionReconsultarDb
+    )
+    oBotonRecargar = _BotonAccion(
+        oMarcoBotones, "recargar", "Recargar archivo", AccionRecargarArchivo
+    )
+    oBotonBorrar = _BotonAccion(
+        oMarcoBotones, "borrar", "Borrar contenido archivo", AccionBorrarArchivo, pPadx=(0, 0)
+    )
+    _BotonAccion(
+        oMarcoBotones,
+        "salir",
+        "Salir",
+        oVentana.destroy,
+        pLado=tk.RIGHT,
+        pPadx=(8, 0),
+    )
+
+    oVentana.mainloop()
+
+# Valor numNit del formulario DIAN (Excel suele traer NIT+DV en un solo número)
+def NumNitFormularioDian(pNit):
+    oDigitos = "".join(oCar for oCar in str(pNit) if oCar.isdigit())
+    oNitBase = NitSinDv(oDigitos)
+    oDv = CalcularDvNit(oNitBase)
+    if oDigitos and oDigitos != oNitBase and oDigitos.endswith(oDv):
+        return oDigitos
+    return oNitBase
+
+# Variantes de numNit (la DIAN acepta distinto formato según persona jurídica o natural)
+def CandidatosNumNitDian(oDigitos, oNitBase, oDv):
+    oLista = []
+    for oNum in (
+        NumNitFormularioDian(oDigitos),
+        oNitBase + oDv,
+        oNitBase,
+        oDigitos,
+    ):
+        oTexto = str(oNum).strip()
+        if oTexto and oTexto not in oLista:
+            oLista.append(oTexto)
+    return oLista
+
+# Función para consultar los terceros
+def ConsultaTerceros(pNit):
+    oUrl = "https://muisca.dian.gov.co/WebGestionmasiva/DefSelPublicacionesExterna.faces"
+    oForm = "vistaSelPublicacionesExterna:formSelPublicacionesExterna"
+    oDigitos = "".join(oCar for oCar in str(pNit) if oCar.isdigit())
+    oNitBase = NitSinDv(oDigitos)
+    oDv = CalcularDvNit(oNitBase)
+
+    oResponse = Peticion(oUrl, [], [])
+    oTokenView = desde_hasta('com.sun.faces.VIEW" value="', '"', oResponse.text)
+    oJsessionId = oResponse.cookies.get("JSESSIONID", "")
+    if not oTokenView or not oJsessionId:
+        raise RuntimeError("No se pudo obtener la sesión o el token VIEW de la DIAN")
+
+    oUrl = (
+        "https://muisca.dian.gov.co/WebGestionmasiva/DefSelPublicacionesExterna.faces;jsessionid="
+        + oJsessionId
+    )
+    oHeaders = {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Cookie": "JSESSIONID=" + oJsessionId,
+    }
+    oRazonSocial = ""
+    for oNumNit in CandidatosNumNitDian(oDigitos, oNitBase, oDv):
+        oData = {
+            f"{oForm}:modoPresentacionSeleccionBO": "pantalla",
+            f"{oForm}:siguienteURL": "",
+            f"{oForm}:modoPresentacionFormBO": "pantalla",
+            f"{oForm}:modoOperacionFormBO": "",
+            f"{oForm}:mantenerCriterios": "",
+            f"{oForm}:numNit": oNumNit,
+            f"{oForm}:dv": oDv,
+            f"{oForm}:btnBuscar.x": "26",
+            f"{oForm}:btnBuscar.y": "18",
+            "com.sun.faces.VIEW": oTokenView,
+            oForm: oForm,
+        }
+        oResponse = Peticion(oUrl, oData, oHeaders)
+        oRazonSocial = ExtraerRazonSocialDesdeHtml(oResponse.text)
+        if oRazonSocial:
+            break
+    return {"nit": oNitBase, "dv": oDv, "razon_social": oRazonSocial}
+
+_oDbInicializada = False
+
+# Función para crear la base de datos y la tabla de terceros si no existen
+def InicializarDb():
+    global _oDbInicializada
+    if _oDbInicializada:
+        return
+    oConexion = ConectarDb()
+    try:
+        oConexion.execute(
+            """
+            CREATE TABLE IF NOT EXISTS terceros (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nit TEXT NOT NULL UNIQUE,
+                dv TEXT,
+                razon_social TEXT,
+                fecha_creacion TEXT NOT NULL,
+                fecha_modificacion TEXT NOT NULL,
+                estado TEXT NOT NULL
+            )
+            """
+        )
+        oConexion.commit()
+        _oDbInicializada = True
+    finally:
+        oConexion.close()
+
+# Función para insertar o actualizar un tercero (sin duplicar por NIT)
+def GuardarTercero(pNit, pDv, pRazonSocial, pEstado, pNitReferencia=None):
+    oNit = NitSinDv(pNit)
+    oRazon = LimpiarRazonSocial(pRazonSocial)
+    oAhora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    oConexion = ConectarDb()
+    try:
+        oConexion.execute(
+            """
+            INSERT INTO terceros (nit, dv, razon_social, fecha_creacion, fecha_modificacion, estado)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(nit) DO UPDATE SET
+                dv = excluded.dv,
+                razon_social = excluded.razon_social,
+                fecha_modificacion = excluded.fecha_modificacion,
+                estado = excluded.estado
+            """,
+            (oNit, pDv, oRazon, oAhora, oAhora, pEstado),
+        )
+        oConexion.commit()
+    finally:
+        oConexion.close()
+    if pEstado == "ok" and oRazon:
+        EliminarClavesDuplicadasTercero(oNit, pNitReferencia if pNitReferencia is not None else pNit)
+
+# Función para validar que el NIT contenga solo dígitos
+def EsNitValido(pValor):
+    oValor = pValor.strip()
+    return bool(oValor) and oValor.isdigit()
+
+# Función para validar líneas de texto con NIT, quitar duplicados y separar inválidos
+def CargarNitsDesdeTexto(pTexto):
+    oValidos = []
+    oVistos = set()
+    oInvalidos = []
+
+    for oNumLinea, oLinea in enumerate(pTexto.splitlines(), start=1):
+        oTexto = oLinea.strip()
+        if not oTexto or oTexto.startswith("#"):
+            continue
+        if not EsNitValido(oTexto):
+            oInvalidos.append({"linea": oNumLinea, "dato": oLinea.rstrip("\n")})
+            continue
+        oNit = oTexto.strip()
+        if oNit in oVistos:
+            continue
+        oVistos.add(oNit)
+        oValidos.append(oNit)
+
+    return oValidos, oInvalidos
+
+# Función para guardar la lista de NIT en NITConsulta.txt
+def GuardarListaNitsEnArchivo(pNits, pRuta=None):
+    oRuta = Path(pRuta) if pRuta else oArchivoNits
+    oLineas = ["# Un NIT por línea (solo dígitos).", ""]
+    oLineas.extend(pNits)
+    oRuta.write_text("\n".join(oLineas) + "\n", encoding="utf-8")
+
+# Función para vaciar NITConsulta.txt (solo comentario de encabezado)
+def BorrarArchivoNits(pRuta=None):
+    oRuta = Path(pRuta) if pRuta else oArchivoNits
+    oRuta.write_text("# Un NIT por línea (solo dígitos).\n", encoding="utf-8")
+
+# Función para leer el contenido de NITConsulta.txt
+def LeerTextoArchivoNits(pRuta=None):
+    oRuta = Path(pRuta) if pRuta else oArchivoNits
+    if not oRuta.is_file():
+        return ""
+    return oRuta.read_text(encoding="utf-8")
+
+# Función para leer NIT del archivo, quitar duplicados y separar inválidos
+def CargarNitsDesdeArchivo(pRuta=None):
+    oRuta = Path(pRuta) if pRuta else oArchivoNits
+    if not oRuta.is_file():
+        raise FileNotFoundError(f"No existe el archivo de consulta: {oRuta}")
+    return CargarNitsDesdeTexto(oRuta.read_text(encoding="utf-8"))
+
+# Función para consultar en lote los NIT y persistir en la base de datos
+def ProcesarConsultasMasivas(pTextoNits=None):
+    InicializarDb()
+    if pTextoNits is not None:
+        oNits, oInvalidos = CargarNitsDesdeTexto(pTextoNits)
+        if oNits:
+            GuardarListaNitsEnArchivo(oNits)
+            NotificarProgreso(f"NIT guardados en {oArchivoNits}")
+    else:
+        try:
+            oNits, oInvalidos = CargarNitsDesdeArchivo()
+        except FileNotFoundError as oError:
+            oMensaje = f"Error: {oError}"
+            print(oMensaje)
+            RegistrarError(oMensaje, "Consulta masiva")
+            return
+
+    for oItem in oInvalidos:
+        oMensaje = (
+            f"NIT inválido (línea {oItem['linea']}): '{oItem['dato']}' — solo se permiten números"
+        )
+        print(oMensaje)
+        RegistrarLog(oMensaje, "Consulta masiva", "AVISO")
+
+    if not oNits:
+        oMensaje = "No hay NIT válidos para consultar."
+        print(oMensaje)
+        RegistrarError(oMensaje, "Consulta masiva")
+        return
+
+    NotificarProgreso(f"Consultando {len(oNits)} NIT en la DIAN...")
+    oIndice = 0
+    for oNit in oNits:
+        oIndice += 1
+        oTerceroBd = BuscarTerceroEnDb(oNit)
+        if TerceroEnBdListo(oTerceroBd):
+            oNitBase = NitSinDv(oNit)
+            oMensaje = (
+                f"OMITIDO {oIndice}/{len(oNits)} NIT {oNitBase}-{oTerceroBd['dv']}: "
+                f"ya en base — {oTerceroBd['razon_social']}"
+            )
+            NotificarProgreso(oMensaje)
+            continue
+        NotificarProgreso(f"Consultando NIT {oIndice}/{len(oNits)}: {oNit}...")
+        try:
+            oResultado = ObtenerTercero(oNit)
+            oNitBase = oResultado["nit"]
+            oDv = oResultado["dv"]
+            oRazonSocial = oResultado["razon_social"]
+            if oRazonSocial:
+                print(f"OK  NIT {oNitBase}-{oDv}: {oRazonSocial}")
+            else:
+                oMensaje = (
+                    f"Fallo NIT {oNitBase}-{oDv}: la DIAN no devolvió razón social"
+                )
+                print(oMensaje)
+                RegistrarError(oMensaje, "Consulta masiva")
+        except Exception as oError:
+            import requests
+
+            oNitBase = NitSinDv(oNit)
+            oDv = CalcularDvNit(oNitBase)
+            if isinstance(oError, requests.RequestException):
+                GuardarTercero(oNitBase, oDv, "", "error_red", oNit)
+                oMensaje = f"Fallo NIT {oNitBase}-{oDv}: error de conexión — {oError}"
+                print(oMensaje)
+                RegistrarError(oMensaje, "Consulta masiva")
+                continue
+            GuardarTercero(oNitBase, oDv, "", "error", oNit)
+            oMensaje = f"Fallo NIT {oNitBase}-{oDv}: {oError}"
+            print(oMensaje)
+            RegistrarError(f"{oMensaje}\n{traceback.format_exc()}", "Consulta masiva")
+
+# Función para volver a consultar la DIAN de cada NIT en BD y guardar los cambios
+def ProcesarReconsultaBd():
+    InicializarDb()
+    oNits = ListarNitsEnBd()
+    if not oNits:
+        oMensaje = "No hay registros en TercerosDIAN.db para reconsultar."
+        print(oMensaje)
+        RegistrarLog(oMensaje, "Reconsultar DB", "AVISO")
+        return {"total": 0, "ok": 0, "fallos": 0}
+
+    NotificarProgreso(
+        f"Reconsultando {len(oNits)} NIT en la DIAN (se actualiza la base de datos)..."
+    )
+    oOk = 0
+    oFallos = 0
+    for oIndice, oNit in enumerate(oNits, start=1):
+        NotificarProgreso(f"Reconsultando {oIndice}/{len(oNits)}: NIT {oNit}...")
+        try:
+            oResultado = ForzarTerceroDesdeDian(oNit)
+            oNitBase = oResultado["nit"]
+            oDv = oResultado["dv"]
+            oRazonSocial = oResultado["razon_social"]
+            if oRazonSocial:
+                print(f"OK  NIT {oNitBase}-{oDv}: {oRazonSocial}")
+                oOk += 1
+            else:
+                oMensaje = (
+                    f"Fallo NIT {oNitBase}-{oDv}: la DIAN no devolvió razón social"
+                )
+                print(oMensaje)
+                RegistrarError(oMensaje, "Reconsultar DB")
+                oFallos += 1
+        except Exception as oError:
+            import requests
+
+            oNitBase = NitSinDv(oNit)
+            oDv = CalcularDvNit(oNitBase)
+            if isinstance(oError, requests.RequestException):
+                GuardarTercero(oNitBase, oDv, "", "error_red", oNit)
+                oMensaje = f"Fallo NIT {oNitBase}-{oDv}: error de conexión — {oError}"
+                print(oMensaje)
+                RegistrarError(oMensaje, "Reconsultar DB")
+                oFallos += 1
+                continue
+            GuardarTercero(oNitBase, oDv, "", "error", oNit)
+            oMensaje = f"Fallo NIT {oNitBase}-{oDv}: {oError}"
+            print(oMensaje)
+            RegistrarError(f"{oMensaje}\n{traceback.format_exc()}", "Reconsultar DB")
+            oFallos += 1
+
+    oResumen = f"Reconsulta finalizada: {oOk} OK, {oFallos} con problemas, {len(oNits)} en total."
+    print(oResumen)
+    NotificarProgreso(oResumen)
+    return {"total": len(oNits), "ok": oOk, "fallos": oFallos}
+
+# Función para comprobar e instalar dependencias pip del proyecto
+def AsegurarDependenciasPython():
+    oRequerimientos = oDirectorio / "requirements.txt"
+    if not oRequerimientos.is_file():
+        return
+    oModulos = (("requests", "requests"), ("win32com.client", "pywin32"))
+    oFaltan = []
+    for oImportar, oPaquete in oModulos:
+        try:
+            if oImportar == "win32com.client":
+                import win32com.client  # noqa: F401
+            else:
+                __import__(oImportar)
+        except ImportError:
+            oFaltan.append(oPaquete)
+    if not oFaltan:
+        return
+    import subprocess
+
+    oComando = [
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "-r",
+        str(oRequerimientos),
+    ]
+    subprocess.run(oComando, check=False)
+    if "pywin32" in oFaltan:
+        subprocess.run(
+            [sys.executable, "-m", "pywin32_postinstall", "-install"],
+            check=False,
+        )
+
+# Función para revisar actualización remota por hash (no bloquea macros Excel)
+def RevisarActualizacionAlInicio(pUsarVentana=False):
+    try:
+        import actualizacion
+    except ImportError:
+        return
+    oResultado = actualizacion.VerificarYActualizarSiAplica(
+        oDirectorio,
+        pUsarVentana=pUsarVentana,
+    )
+    if pUsarVentana and oResultado.get("actualizado"):
+        import tkinter as tk
+        from tkinter import messagebox
+
+        oRaiz = tk.Tk()
+        oRaiz.withdraw()
+        messagebox.showinfo(
+            "Actualización",
+            f"Versión {oResultado.get('version', '')} instalada correctamente.",
+        )
+        oRaiz.destroy()
+    elif not pUsarVentana:
+        actualizacion.InformarResultadoActualizacion(oResultado)
+
+# Función para ejecutar desde línea de comandos (Excel, terminal)
+def EjecutarCli():
+    if "--gui" in sys.argv:
+        sys.argv.remove("--gui")
+        AsegurarDependenciasPython()
+        RevisarActualizacionAlInicio(pUsarVentana=True)
+        MostrarMenuGui()
+        return
+
+    oParser = argparse.ArgumentParser(description="Consulta terceros DIAN")
+    oParser.add_argument(
+        "--buscar",
+        metavar="NIT",
+        help="Solo lee desde TercerosDIAN.db (no consulta la DIAN)",
+    )
+    oParser.add_argument(
+        "--obtener",
+        metavar="NIT",
+        help="Lee la BD si existe; si no, consulta la DIAN y guarda",
+    )
+    oParser.add_argument(
+        "--descargar",
+        metavar="NIT",
+        help="Igual que --obtener (BD primero; DIAN solo si falta en base)",
+    )
+    oParser.add_argument(
+        "--lote",
+        metavar="NITS",
+        help="Varios NIT separados por coma (una línea clave,dv,nombre por cada uno)",
+    )
+    oParser.add_argument(
+        "--estado",
+        metavar="NIT",
+        help="Muestra estado en BD y si conviene reemplazar (no llama a la DIAN)",
+    )
+    oParser.add_argument(
+        "--forzar",
+        metavar="NIT",
+        help="Ignora BD y consulta la DIAN de nuevo (sobrescribe el registro)",
+    )
+    oArgs = oParser.parse_args()
+
+    if len(sys.argv) > 1:
+        if oArgs.buscar:
+            InicializarDb()
+            oTercero = BuscarTerceroEnDb(oArgs.buscar)
+            if TerceroEnBdListo(oTercero):
+                ImprimirLineaTercero(oTercero)
+                return
+            sys.exit(1)
+
+        if oArgs.obtener or oArgs.descargar:
+            oNitCli = oArgs.obtener or oArgs.descargar
+            oOrigenCli = "Obtener tercero" if oArgs.obtener else "Descargar tercero CLI"
+            try:
+                oResultado = ObtenerTercero(oNitCli)
+            except Exception as oError:
+                import requests
+
+                if isinstance(oError, requests.RequestException):
+                    oMensaje = f"Error de conexión: {oError}"
+                    RegistrarError(oMensaje, oOrigenCli)
+                    print(oMensaje, file=sys.stderr)
+                    sys.exit(2)
+                oMensaje = str(oError)
+                RegistrarError(f"{oMensaje}\n{traceback.format_exc()}", oOrigenCli)
+                print(oMensaje, file=sys.stderr)
+                sys.exit(2)
+            if oResultado.get("razon_social"):
+                ImprimirLineaTercero(oResultado)
+                return
+            sys.exit(1)
+
+        if oArgs.lote:
+            oNits = [oParte.strip() for oParte in oArgs.lote.split(",") if oParte.strip()]
+            if not oNits:
+                sys.exit(1)
+            print(ObtenerTercerosLote(oNits))
+            return
+
+        if oArgs.estado:
+            oInfo = ConsultarEstadoTerceroEnBd(oArgs.estado)
+            print(FormatearLineaEstadoBd(oInfo))
+            return
+
+        if oArgs.forzar:
+            try:
+                oResultado = ObtenerTercero(oArgs.forzar, pForzar=True)
+            except Exception as oError:
+                import requests
+
+                if isinstance(oError, requests.RequestException):
+                    oMensaje = f"Error de conexión: {oError}"
+                    RegistrarError(oMensaje, "Forzar tercero")
+                    print(oMensaje, file=sys.stderr)
+                    sys.exit(2)
+                oMensaje = str(oError)
+                RegistrarError(f"{oMensaje}\n{traceback.format_exc()}", "Forzar tercero")
+                print(oMensaje, file=sys.stderr)
+                sys.exit(2)
+            if oResultado.get("razon_social"):
+                ImprimirLineaTercero(oResultado)
+                return
+            sys.exit(1)
+
+        oParser.print_help()
+        sys.exit(1)
+
+    AsegurarDependenciasPython()
+    RevisarActualizacionAlInicio(pUsarVentana=False)
+    MostrarMenu()
+
+if __name__ == "__main__":
+    EjecutarCli()

@@ -1,0 +1,372 @@
+﻿# Herramientas DIAN — Git + archivos del repo en la carpeta del proyecto (raíz, no dentro de App).
+# Lo ejecuta Install.bat con -ExecutionPolicy Bypass. Descargas: certutil + WebClient (Win8+).
+param(
+    [switch]$ModoConsola,
+    [switch]$SinConfirmacion
+)
+
+$ErrorActionPreference = "Stop"
+
+function Relanzar-ConBypassSiHaceFalta {
+    if ($env:DIAN_INSTALAR_BYPASS -eq "1") { return }
+    $oPol = "Restricted"
+    try { $oPol = Get-ExecutionPolicy -Scope Process } catch { }
+    if ($oPol -eq "Bypass") { return }
+
+    if (-not $SinConfirmacion) {
+        Add-Type -AssemblyName System.Windows.Forms | Out-Null
+        $oR = [System.Windows.Forms.MessageBox]::Show(
+            "Para instalar hace falta autorizar la ejecución del script en esta ventana." + [char]10 + [char]10 +
+            "Se volverá a abrir con los permisos necesarios (sin cambiar la política del equipo)." + [char]10 + [char]10 +
+            "Si falta Git, Windows pedirá también permiso de administrador (UAC)." + [char]10 + [char]10 +
+            "¿Continuar?",
+            "Herramientas DIAN — Instalar",
+            [System.Windows.Forms.MessageBoxButtons]::YesNo,
+            [System.Windows.Forms.MessageBoxIcon]::Shield
+        )
+        if ($oR -ne [System.Windows.Forms.DialogResult]::Yes) {
+            exit 0
+        }
+    }
+
+    $env:DIAN_INSTALAR_BYPASS = "1"
+    . (Join-Path (Split-Path -Parent $PSCommandPath) "UtilidadesNativas.ps1")
+    $oPs = Ruta-PowerShellWindows
+    $oArgs = @(
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-WindowStyle",
+        "Normal",
+        "-File",
+        $PSCommandPath
+    )
+    if ($ModoConsola) { $oArgs += "-ModoConsola" }
+    if ($SinConfirmacion) { $oArgs += "-SinConfirmacion" }
+    $oProc = Start-Process -FilePath $oPs -ArgumentList $oArgs -Wait -PassThru
+    exit $(if ($null -ne $oProc.ExitCode) { $oProc.ExitCode } else { 0 })
+}
+
+Relanzar-ConBypassSiHaceFalta
+
+try {
+    if ($PSCommandPath) {
+        Unblock-File -LiteralPath $PSCommandPath -ErrorAction SilentlyContinue
+    }
+} catch { }
+
+. (Join-Path $PSScriptRoot "UtilidadesNativas.ps1")
+
+$script:RepoUrl = "https://github.com/priv8security/Herramientas-DIAN.git"
+$script:Branch = "main"
+$script:VersionGit = "2.47.1.2"
+$script:TagGit = "v2.47.1.windows.2"
+$script:NombreInstaladorGit = "Git-$($script:VersionGit)-64-bit.exe"
+$script:UrlInstaladorGit = "https://github.com/git-for-windows/git/releases/download/$($script:TagGit)/$($script:NombreInstaladorGit)"
+
+. (Join-Path $PSScriptRoot "_Rutas.ps1")
+$oDestino = [System.IO.Path]::GetFullPath($script:DianRaiz)
+
+$oCacheDir = Join-Path $env:TEMP "HerramientasDIANInstalar\CacheInstaladores"
+$oInstaladorCache = Join-Path $oCacheDir $script:NombreInstaladorGit
+
+function Escribir-Titulo {
+    param([string]$Texto)
+    Write-Host ""
+    Write-Host "=== $Texto ===" -ForegroundColor Cyan
+}
+
+function Escribir-Aviso {
+    param([string]$Texto)
+    if ($ModoConsola) {
+        Write-Host $Texto
+    } else {
+        Add-Type -AssemblyName System.Windows.Forms | Out-Null
+        [System.Windows.Forms.MessageBox]::Show(
+            $Texto,
+            "Herramientas DIAN — Instalar",
+            [System.Windows.Forms.MessageBoxButtons]::OK,
+            [System.Windows.Forms.MessageBoxIcon]::Information
+        ) | Out-Null
+    }
+}
+
+function Confirmar-InicioInstalacion {
+    if ($SinConfirmacion) { return }
+    $oTexto = @(
+        "Se descargará Herramientas DIAN desde GitHub en esta carpeta."
+        ""
+        "Si falta Git, se instalará (Windows pedirá permiso UAC)."
+        ""
+        "¿Continuar?"
+    ) -join "`n"
+    if (-not (Preguntar-SiNo $oTexto)) {
+        exit 0
+    }
+}
+
+function Preguntar-SiNo {
+    param([string]$Texto)
+    if ($ModoConsola) {
+        $oR = Read-Host "$Texto (s/n)"
+        return $oR -match '^[sSyY]'
+    }
+    Add-Type -AssemblyName System.Windows.Forms | Out-Null
+    $oRes = [System.Windows.Forms.MessageBox]::Show(
+        $Texto,
+        "Herramientas DIAN — Instalar",
+        [System.Windows.Forms.MessageBoxButtons]::YesNo,
+        [System.Windows.Forms.MessageBoxIcon]::Question
+    )
+    return $oRes -eq [System.Windows.Forms.DialogResult]::Yes
+}
+
+function Actualizar-PathSesion {
+    $oMachine = [System.Environment]::GetEnvironmentVariable("Path", "Machine")
+    $oUser = [System.Environment]::GetEnvironmentVariable("Path", "User")
+    if ($oMachine -and $oUser) {
+        $env:Path = "$oMachine;$oUser"
+    } elseif ($oMachine) {
+        $env:Path = $oMachine
+    } elseif ($oUser) {
+        $env:Path = $oUser
+    }
+}
+
+function Buscar-Git {
+    $oCandidatos = New-Object System.Collections.Generic.List[string]
+    $oCmd = Get-Command git -ErrorAction SilentlyContinue
+    if ($oCmd -and $oCmd.Source -and (Test-Path -LiteralPath $oCmd.Source)) {
+        $oCandidatos.Add($oCmd.Source)
+    }
+    foreach ($oRuta in @(
+            "${env:ProgramFiles}\Git\cmd\git.exe",
+            "${env:ProgramFiles(x86)}\Git\cmd\git.exe"
+        )) {
+        if ($oRuta -and (Test-Path -LiteralPath $oRuta)) {
+            $oCandidatos.Add($oRuta)
+        }
+    }
+    foreach ($oExe in $oCandidatos) {
+        try {
+            $oSalida = & $oExe --version 2>&1
+            if ($oSalida -match "git version") {
+                return $oExe
+            }
+        } catch { }
+    }
+    return $null
+}
+
+function Esperar-GitDisponible {
+    for ($oIntento = 1; $oIntento -le 12; $oIntento++) {
+        Actualizar-PathSesion
+        $oExe = Buscar-Git
+        if ($oExe) { return $oExe }
+        Write-Host "Esperando a que Git quede disponible ($oIntento/12)..."
+        Start-Sleep -Seconds 2
+    }
+    return $null
+}
+
+function Obtener-InstaladorGitEnDisco {
+    if ((Test-Path -LiteralPath $oInstaladorCache) -and ((Get-Item -LiteralPath $oInstaladorCache).Length -gt 5MB)) {
+        return $oInstaladorCache
+    }
+    New-Item -ItemType Directory -Force -Path $oCacheDir | Out-Null
+    Write-Host "Descargando Git for Windows $($script:VersionGit) ..."
+    Write-Host "  -> $oInstaladorCache"
+    try {
+        Descargar-ArchivoHttp -Url $script:UrlInstaladorGit -Destino $oInstaladorCache
+    } catch {
+        throw "No se pudo descargar Git: $($_.Exception.Message)"
+    }
+    return $oInstaladorCache
+}
+
+function Ejecutar-InstaladorGit {
+    param([string]$RutaInstalador)
+    Write-Host "Windows pedirá permiso (UAC) para instalar Git..."
+    $oArgs = @(
+        "/VERYSILENT",
+        "/NORESTART",
+        "/NOCANCEL",
+        "/SP-",
+        "/CLOSEAPPLICATIONS",
+        "/RESTARTWINDOWS=0",
+        "/SUPPRESSMSGBOXES"
+    )
+    $oProc = Start-Process -FilePath $RutaInstalador -ArgumentList $oArgs -Wait -PassThru -Verb RunAs
+    if ($oProc.ExitCode -ne 0) {
+        throw "La instalación de Git no se completó (código $($oProc.ExitCode))."
+    }
+}
+
+function Asegurar-GitInstalado {
+    Actualizar-PathSesion
+    $oGit = Buscar-Git
+    if ($oGit) {
+        Write-Host "[OK]   Git: $oGit" -ForegroundColor Green
+        $oVer = & $oGit --version 2>$null
+        if ($oVer) { Write-Host "       $oVer" }
+        return $oGit
+    }
+
+    Write-Host "[FALTA] Git no está instalado." -ForegroundColor Yellow
+    $oMensaje = @(
+        "No se encontró Git en este equipo."
+        ""
+        "Es necesario para descargar Herramientas DIAN desde GitHub."
+        ""
+        "¿Desea descargarlo e instalarlo ahora?"
+        "Windows pedirá permiso de administrador (UAC)."
+    ) -join "`n"
+    if (-not (Preguntar-SiNo $oMensaje)) {
+        throw "Instalación cancelada: se requiere Git."
+    }
+
+    $oInstalador = Obtener-InstaladorGitEnDisco
+    Ejecutar-InstaladorGit -RutaInstalador $oInstalador
+    $oGit = Esperar-GitDisponible
+    if (-not $oGit) {
+        throw "Git sigue sin estar disponible. Cierra esta ventana, abre una terminal nueva y vuelve a ejecutar Install.bat."
+    }
+    return $oGit
+}
+
+function Respaldar-ArchivosCliente {
+    param([string]$Carpeta)
+    $oMapa = @{}
+    foreach ($oRel in @(".env", "App\DB\TercerosDIAN.db")) {
+        $oRuta = Join-Path $Carpeta $oRel
+        if (-not (Test-Path -LiteralPath $oRuta)) { continue }
+        $oTmp = [System.IO.Path]::GetTempFileName()
+        Copy-Item -LiteralPath $oRuta -Destination $oTmp -Force
+        $oMapa[$oRuta] = $oTmp
+    }
+    return $oMapa
+}
+
+function Restaurar-ArchivosCliente {
+    param([hashtable]$Respaldos)
+    foreach ($oPar in $Respaldos.GetEnumerator()) {
+        $oDest = $oPar.Key
+        $oTmp = $oPar.Value
+        if (-not (Test-Path -LiteralPath $oTmp)) { continue }
+        $oDir = Split-Path -Parent $oDest
+        if ($oDir -and -not (Test-Path -LiteralPath $oDir)) {
+            New-Item -ItemType Directory -Force -Path $oDir | Out-Null
+        }
+        Copy-Item -LiteralPath $oTmp -Destination $oDest -Force
+        Remove-Item -LiteralPath $oTmp -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Escribir-CmdRutasGit {
+    param(
+        [string]$GitExe,
+        [string]$CarpetaApp
+    )
+    if (-not (Test-Path -LiteralPath $CarpetaApp)) {
+        New-Item -ItemType Directory -Force -Path $CarpetaApp | Out-Null
+    }
+    $oCmd = Join-Path $CarpetaApp "asegurar_git.cmd"
+    $oGit = $GitExe -replace '"', '""'
+    @"
+@echo off
+set "DIAN_GIT=$oGit"
+"@ | Set-Content -LiteralPath $oCmd -Encoding ASCII
+}
+
+function Sincronizar-ProyectoEnCarpeta {
+    param(
+        [string]$GitExe,
+        [string]$Carpeta,
+        [string]$RepoUrl,
+        [string]$Branch
+    )
+
+    $oRespaldos = Respaldar-ArchivosCliente -Carpeta $Carpeta
+    try {
+        if (Test-Path -LiteralPath (Join-Path $Carpeta ".git")) {
+            Write-Host "Repositorio local detectado: actualizando con git fetch..."
+            Push-Location -LiteralPath $Carpeta
+            try {
+                & $GitExe remote get-url origin 2>$null | Out-Null
+                if ($LASTEXITCODE -ne 0) {
+                    & $GitExe remote add origin $RepoUrl
+                } else {
+                    & $GitExe remote set-url origin $RepoUrl
+                }
+                & $GitExe fetch --depth 1 origin $Branch
+                if ($LASTEXITCODE -ne 0) { throw "git fetch falló" }
+                & $GitExe checkout -B $Branch FETCH_HEAD
+                if ($LASTEXITCODE -ne 0) { throw "git checkout falló" }
+                & $GitExe reset --hard $Branch
+                if ($LASTEXITCODE -ne 0) { throw "git reset falló" }
+            } finally {
+                Pop-Location
+            }
+            return
+        }
+
+        $oTemp = Join-Path $env:TEMP ("dian-clone-" + [guid]::NewGuid().ToString("n"))
+        New-Item -ItemType Directory -Force -Path $oTemp | Out-Null
+        try {
+            Write-Host "Clonando $RepoUrl (rama $Branch) ..."
+            & $GitExe clone --depth 1 --branch $Branch $RepoUrl $oTemp
+            if ($LASTEXITCODE -ne 0) {
+                throw "git clone falló. Comprueba internet y que la rama '$Branch' exista."
+            }
+            Write-Host "Copiando archivos del proyecto en: $Carpeta"
+            Get-ChildItem -LiteralPath $oTemp -Force | ForEach-Object {
+                $oRutaDestino = Join-Path $Carpeta $_.Name
+                Copy-Item -LiteralPath $_.FullName -Destination $oRutaDestino -Recurse -Force
+            }
+        } finally {
+            Remove-Item -LiteralPath $oTemp -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    } finally {
+        Restaurar-ArchivosCliente -Respaldos $oRespaldos
+    }
+}
+
+if (-not $PSBoundParameters.ContainsKey("ModoConsola")) {
+    $ModoConsola = $true
+}
+
+Escribir-Titulo "Herramientas DIAN — Instalar"
+Write-Host "Carpeta de instalación: $oDestino"
+Write-Host ""
+
+Confirmar-InicioInstalacion
+
+$script:oCodigoSalida = 0
+try {
+    Escribir-Titulo "1. Git"
+    $oGit = Asegurar-GitInstalado
+
+    Escribir-Titulo "2. Descarga del proyecto (archivos en esta carpeta)"
+    Sincronizar-ProyectoEnCarpeta -GitExe $oGit -Carpeta $oDestino -RepoUrl $script:RepoUrl -Branch $script:Branch
+
+    Escribir-CmdRutasGit -GitExe $oGit -CarpetaApp $PSScriptRoot
+
+    Escribir-Titulo "Listo"
+    Write-Host "Archivos descargados en esta carpeta (sin subcarpeta Herramientas-DIAN)." -ForegroundColor Green
+    Write-Host ""
+    Write-Host "Siguiente paso: ejecuta Check.bat (Python, librerías y .env) y luego ConsultaTerceros.bat."
+} catch {
+    Write-Host ""
+    Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
+    $script:oCodigoSalida = 1
+}
+
+if ($ModoConsola) {
+    Write-Host ""
+    Read-Host "Pulse Enter para cerrar"
+} elseif ($script:oCodigoSalida -ne 0) {
+    Escribir-Aviso "La instalación no se completó. Revise los mensajes en la ventana de PowerShell."
+} elseif (-not $SinConfirmacion) {
+    Escribir-Aviso "Instalación del código completada.`n`nSiguiente paso: ejecute Check.bat y luego ConsultaTerceros.bat."
+}
+exit $script:oCodigoSalida
