@@ -730,6 +730,64 @@ def ExportarBasParaImportacion():
 def PythonEnPath():
     return shutil.which("python") is not None
 
+
+def EsErrorExcelSinConfianzaVba(pTexto):
+    oTexto = (pTexto or "").lower()
+    return any(
+        oMarca in oTexto
+        for oMarca in (
+            "proyecto de visual basic",
+            "visual basic",
+            "not trusted",
+            "programmatic access",
+            "acceso al proyecto",
+            "modelo de objetos",
+        )
+    )
+
+
+def TextoAyudaConfianzaVba(pRutaBas=None):
+    oLineas = [
+        "Excel bloquea la instalación automática de la macro.",
+        "",
+        "Activa en Excel:",
+        "«Confiar en el acceso al modelo de objetos de proyectos de VBA».",
+        "",
+        "Pasos:",
+    ]
+    for oIndice, oPaso in enumerate(oPasosConfianzaVba, start=1):
+        oLineas.append(f"{oIndice}. {oPaso}")
+    if pRutaBas:
+        oLineas.extend(
+            [
+                "",
+                "Alternativa: Alt+F11 → Archivo → Importar →",
+                str(pRutaBas),
+            ]
+        )
+    return "\n".join(oLineas)
+
+
+def MostrarDialogoConfianzaVba(pParent=None, pRutaBas=None):
+    from tkinter import messagebox
+
+    messagebox.showwarning(
+        "Instalar macro — configurar Excel",
+        TextoAyudaConfianzaVba(pRutaBas),
+        parent=pParent,
+    )
+
+
+def ResultadoInstalacionMacroVbaNoConfiable(pTitulo=None, pRutaBas=None):
+    oBas = pRutaBas or str(ExportarBasParaImportacion())
+    return {
+        "ok": False,
+        "codigo": "vba_trust",
+        "titulo": pTitulo or "",
+        "bas": oBas,
+    }
+
+
 # Función para comprobar si Excel permite acceso programático al proyecto VBA
 def ExcelPermiteAccesoVba():
     try:
@@ -747,7 +805,7 @@ def ExcelPermiteAccesoVba():
         return True, None
     except Exception as oError:
         oTexto = str(oError)
-        if "proyecto de Visual Basic" in oTexto or "Visual Basic" in oTexto:
+        if EsErrorExcelSinConfianzaVba(oTexto):
             return False, "vba_trust"
         return False, oTexto
     finally:
@@ -989,11 +1047,19 @@ def InstalarMacroEnArchivo(pRutaArchivo=None):
         return False
 
     if "vba_trust" in oCodigos or "pywin32" in oCodigos or "script_py" in oCodigos or "bas_plantilla" in oCodigos:
-        for oItem in oFaltantes:
-            RegistrarError(oItem["titulo"], "Instalar macro")
         oBasListo = ExportarBasParaImportacion()
-        ImprimirAmarillo(f"Módulo listo para importar a mano: {oBasListo}")
+        oItemVba = next((oI for oI in oFaltantes if oI.get("codigo") == "vba_trust"), None)
+        oTitulo = oItemVba["titulo"] if oItemVba else ""
+        if oItemVba:
+            MostrarFaltantesMacro([oItemVba])
+            RegistrarLog(oTitulo, "Instalar macro", "AVISO")
+        else:
+            for oItem in oFaltantes:
+                RegistrarError(oItem["titulo"], "Instalar macro")
+        ImprimirAmarillo(TextoAyudaConfianzaVba(oBasListo))
         MostrarInstalacionManual(oBasListo)
+        if "vba_trust" in oCodigos:
+            return ResultadoInstalacionMacroVbaNoConfiable(oTitulo, oBasListo)
         return False
 
     if "python_path" in oCodigos:
@@ -1049,18 +1115,24 @@ def InstalarMacroEnArchivo(pRutaArchivo=None):
         return InformarResultadoInstalacionMacro(str(oRutaSalida))
     except Exception as oError:
         oTexto = str(oError)
-        if "proyecto de Visual Basic" in oTexto or "Visual Basic" in oTexto:
-            oFaltantesVba = [
-                {
-                    "codigo": "vba_trust",
-                    "titulo": "Excel bloqueó incrustar el .bas durante el guardado.",
-                    "pasos": list(oPasosConfianzaVba),
-                }
-            ]
-            MostrarFaltantesMacro(oFaltantesVba)
-        else:
-            ImprimirRojo(f"No se pudo instalar la macro: {oError}")
         oBasListo = ExportarBasParaImportacion()
+        if EsErrorExcelSinConfianzaVba(oTexto):
+            oTitulo = "Excel bloqueó incrustar el .bas durante el guardado."
+            MostrarFaltantesMacro(
+                [
+                    {
+                        "codigo": "vba_trust",
+                        "titulo": oTitulo,
+                        "pasos": list(oPasosConfianzaVba),
+                    }
+                ]
+            )
+            ImprimirAmarillo(TextoAyudaConfianzaVba(oBasListo))
+            MostrarInstalacionManual(oBasListo)
+            ImprimirAmarillo(f"Respaldo del libro: {oRespaldo}")
+            RegistrarLog(oTitulo, "Instalar macro", "AVISO")
+            return ResultadoInstalacionMacroVbaNoConfiable(oTitulo, oBasListo)
+        ImprimirRojo(f"No se pudo instalar la macro: {oError}")
         ImprimirAmarillo(f"Módulo para importar manualmente: {oBasListo}")
         MostrarInstalacionManual(oBasListo)
         ImprimirAmarillo(f"Respaldo del libro: {oRespaldo}")
@@ -1483,10 +1555,21 @@ def MostrarMenuGui():
         AnexarLog(f"--- Instalando macro en: {oRuta} ---")
 
         def oTerminarInstalar(pOk):
-            if pOk:
-                messagebox.showinfo("Instalación", "OK — Macro instalada correctamente.")
-            else:
-                messagebox.showerror("Instalación", "No se completó. Revisa el registro.")
+            if pOk is True:
+                messagebox.showinfo(
+                    "Instalación",
+                    "OK — Macro instalada correctamente.",
+                    parent=oVentana,
+                )
+                return
+            if isinstance(pOk, dict) and pOk.get("codigo") == "vba_trust":
+                MostrarDialogoConfianzaVba(oVentana, pOk.get("bas"))
+                return
+            messagebox.showerror(
+                "Instalación",
+                "No se completó. Revisa el registro del proceso.",
+                parent=oVentana,
+            )
 
         EjecutarTareaEnFondo(
             "Instalando macro",
