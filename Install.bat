@@ -4,7 +4,8 @@ cd /d "%~dp0"
 
 :: Lanzador: descarga Install.ps1 y lo ejecuta (permisos / Bypass). No forma parte del proyecto instalado.
 :: Al iniciar: solo debe quedar este archivo en la carpeta; el resto se borra.
-set "DIAN_RAW_BASE=https://raw.githubusercontent.com/priv8security/Herramientas-DIAN/refs/heads/main"
+:: Usa main cuando este publicado; si Install.ps1 viejo en GitHub, temporalmente repo-completo.
+set "DIAN_RAW_BASE=https://raw.githubusercontent.com/priv8security/Herramientas-DIAN/refs/heads/repo-completo"
 set "DIAN_URL_INSTALL_PS1=%DIAN_RAW_BASE%/App/PS/Install.ps1"
 
 set "DIAN_POWERSHELL=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
