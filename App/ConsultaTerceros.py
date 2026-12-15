@@ -1570,42 +1570,32 @@ def MostrarMenuGui():
 
     oMarcoBotones = tk.Frame(oMarco)
     oMarcoBotones.pack(fill=tk.X)
-    for oCol in range(4):
-        oMarcoBotones.columnconfigure(oCol, weight=1)
 
-    def _BotonAccion(pMarco, pRow, pCol, pClaveIcono, pTexto, pComando, pColspan=1, pSticky="ew", pPadx=(0, 6)):
+    def _BotonAccion(pMarco, pClaveIcono, pTexto, pComando, pLado=tk.LEFT, pPadx=(0, 6)):
         oBtn = tk.Button(
             pMarco,
             text=f" {pTexto}",
             image=oIconosGui[pClaveIcono],
             compound=tk.LEFT,
             command=pComando,
-            padx=4,
+            padx=6,
             pady=3,
-            anchor=tk.W,
         )
-        oBtn.grid(row=pRow, column=pCol, columnspan=pColspan, sticky=pSticky, padx=pPadx, pady=2)
+        oBtn.pack(side=pLado, padx=pPadx)
         return oBtn
 
-    oBotonInstalar = _BotonAccion(
-        oMarcoBotones, 0, 0, "instalar", "Instalar macro", AccionInstalar
+    _BotonAccion(
+        oMarcoBotones, "salir", "Salir", oVentana.destroy, pLado=tk.RIGHT, pPadx=(8, 0)
     )
-    oBotonMasiva = _BotonAccion(oMarcoBotones, 0, 1, "masiva", "Consulta masiva", AccionMasiva)
+    oBotonInstalar = _BotonAccion(
+        oMarcoBotones, "instalar", "Instalar macro", AccionInstalar
+    )
+    oBotonMasiva = _BotonAccion(oMarcoBotones, "masiva", "Consulta masiva", AccionMasiva)
     oBotonReconsultarDb = _BotonAccion(
-        oMarcoBotones, 0, 2, "reconsultar", "Reconsultar DB", AccionReconsultarDb
+        oMarcoBotones, "reconsultar", "Reconsultar DB", AccionReconsultarDb
     )
     oBotonBorrar = _BotonAccion(
-        oMarcoBotones, 1, 0, "borrar", "Borrar NITConsulta.txt", AccionBorrarArchivo, pSticky="w", pPadx=(0, 6)
-    )
-    _BotonAccion(
-        oMarcoBotones,
-        1,
-        3,
-        "salir",
-        "Salir",
-        oVentana.destroy,
-        pSticky="e",
-        pPadx=(6, 0),
+        oMarcoBotones, "borrar", "Borrar NITConsulta.txt", AccionBorrarArchivo, pPadx=(0, 0)
     )
 
     oVentana.mainloop()
