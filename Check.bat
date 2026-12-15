@@ -1,8 +1,11 @@
 @echo off
 setlocal
-cd /d "%~dp0"
+pushd "%~dp0"
 
-:: Win8+: solo System32\WindowsPowerShell\v1.0\powershell.exe
+set "DIAN_ROOT=%CD%"
+set "PS1=%DIAN_ROOT%\App\PS\ComprobarEntorno.ps1"
+set "PS_ELEVAR=%DIAN_ROOT%\App\PS\ElevarCheck.ps1"
+
 if exist "%SystemRoot%\System32\chcp.com" (
     "%SystemRoot%\System32\chcp.com" 65001 >nul 2>&1
 )
@@ -10,28 +13,32 @@ if exist "%SystemRoot%\System32\chcp.com" (
 set "DIAN_POWERSHELL=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 if not exist "%DIAN_POWERSHELL%" set "DIAN_POWERSHELL=powershell.exe"
 
-set "PS1=%~dp0App\PS\ComprobarEntorno.ps1"
 if not exist "%PS1%" (
     echo No se encuentra App\PS\ComprobarEntorno.ps1
+    echo Carpeta: %DIAN_ROOT%
     pause
+    popd
     exit /b 1
 )
 
-:: Una sola elevación UAC (argumento interno _elev; no usar en manual).
-if /I not "%~1"=="_elev" (
-    net session >nul 2>&1
-    if errorlevel 1 (
-        echo.
-        echo ===============================================
-        echo  Herramientas DIAN - Check.bat
-        echo  Se pedira permiso de administrador UAC.
-        echo ===============================================
-        echo.
-        "%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0App\PS\ElevarCheck.ps1" -RutaCheckBat "%~f0"
-        exit /b %ERRORLEVEL%
-    )
-)
+net session >nul 2>&1
+if errorlevel 1 goto PedirUac
 
+goto EjecutarCheck
+
+:PedirUac
+echo.
+echo ===============================================
+echo  Herramientas DIAN - Check.bat
+echo  Se pedira permiso de administrador UAC.
+echo ===============================================
+echo.
+"%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%PS_ELEVAR%" -RutaComprobar "%PS1%"
+set "ERR=%ERRORLEVEL%"
+popd
+exit /b %ERR%
+
+:EjecutarCheck
 echo.
 echo ===============================================
 echo  Herramientas DIAN - Check.bat
@@ -50,4 +57,5 @@ if "%ERR%"=="0" (
 )
 
 pause
+popd
 exit /b %ERR%
