@@ -342,19 +342,37 @@ set "DIAN_GIT=$oGit"
 
 function Eliminar-InstaladorArranque {
     param([string]$CarpetaRaiz)
-    $oPs1Raiz = Join-Path $CarpetaRaiz "Install.ps1"
-    $oBatRaiz = Join-Path $CarpetaRaiz "Install.bat"
-    foreach ($oRuta in @($oPs1Raiz, $oBatRaiz)) {
+    # Solo instalador de arranque en la raiz (no App\PS\Install.ps1 del repositorio).
+    $oPs1Raiz = [System.IO.Path]::GetFullPath((Join-Path $CarpetaRaiz "Install.ps1"))
+    $oBatRaiz = [System.IO.Path]::GetFullPath((Join-Path $CarpetaRaiz "Install.bat"))
+    $oScriptActual = $null
+    if ($PSCommandPath) {
+        $oScriptActual = [System.IO.Path]::GetFullPath($PSCommandPath)
+    }
+
+    $oRetrasar = New-Object System.Collections.Generic.List[string]
+
+    foreach ($oRuta in @($oBatRaiz, $oPs1Raiz)) {
         if (-not (Test-Path -LiteralPath $oRuta)) { continue }
+        $oEsScriptEnEjecucion = ($oScriptActual -and $oRuta -eq $oScriptActual)
+        if ($oEsScriptEnEjecucion) {
+            $oRetrasar.Add($oRuta)
+            continue
+        }
         try {
             Remove-Item -LiteralPath $oRuta -Force -ErrorAction Stop
         } catch {
-            if ($oRuta -like "*.bat") {
-                $oCmd = 'ping 127.0.0.1 -n 2 >nul & del /f /q "' + $oRuta.Replace('"', '""') + '"'
-                Start-Process -FilePath "cmd.exe" -ArgumentList @("/c", $oCmd) -WindowStyle Hidden -ErrorAction SilentlyContinue
-            }
+            $oRetrasar.Add($oRuta)
         }
     }
+
+    if ($oRetrasar.Count -eq 0) { return }
+
+    $oPartes = foreach ($p in $oRetrasar) {
+        'del /f /q "' + $p.Replace('"', '""') + '"'
+    }
+    $oCmd = "ping 127.0.0.1 -n 3 >nul & " + ($oPartes -join " & ")
+    Start-Process -FilePath "cmd.exe" -ArgumentList @("/c", $oCmd) -WindowStyle Hidden -ErrorAction SilentlyContinue | Out-Null
 }
 
 function Sincronizar-ProyectoEnCarpeta {

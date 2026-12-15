@@ -63,7 +63,10 @@ set "ERR=%ERRORLEVEL%"
 
 echo.
 if "%ERR%"=="0" (
-    echo [Install.bat] Listo. El instalador ya fue retirado por Install.ps1.
+    del /f /q "%PS1%" 2>nul
+    echo [Install.bat] Listo.
+    start "" /min cmd /c "ping 127.0.0.1 -n 2 >nul & del /f /q "%~f0""
+    exit /b 0
 ) else (
     echo [Install.bat] Error en la instalacion. Codigo: %ERR%
     echo Conserva Install.bat e Install.ps1 para reintentar.
