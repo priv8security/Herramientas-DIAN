@@ -5,3 +5,7 @@ App/__pycache__/
 *.py[cod]
 
 App/PS/CacheInstaladores/
+
+# Rutas locales de este PC (los genera AsegurarEntorno.ps1 / Install.ps1).
+App/PS/asegurar_entorno.cmd
+App/PS/asegurar_git.cmd

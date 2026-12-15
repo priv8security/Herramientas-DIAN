@@ -8,6 +8,7 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "UtilidadesNativas.ps1")
 $oRaiz = $script:DianRaiz
 $oRequirements = Join-Path $oRaiz "requirements.txt"
+# asegurar_entorno.cmd: solo en disco local (DIAN_PY/DIAN_PYW); no se versiona en git.
 $oCmdSalida = Join-Path $PSScriptRoot "asegurar_entorno.cmd"
 $oVersionPython = "3.13.11"
 $oUrlInstalador = "https://www.python.org/ftp/python/$oVersionPython/python-$oVersionPython-amd64.exe"
