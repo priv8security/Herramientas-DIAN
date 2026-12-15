@@ -147,10 +147,26 @@ $script:NombreInstaladorGit = "Git-$($script:VersionGit)-64-bit.exe"
 $script:UrlInstaladorGit = "https://github.com/git-for-windows/git/releases/download/$($script:TagGit)/$($script:NombreInstaladorGit)"
 
 $oDestino = [System.IO.Path]::GetFullPath($script:DianRaiz)
-New-Item -ItemType Directory -Force -Path $script:DianPs | Out-Null
-$oCacheDir = Join-Path $script:DianPs "CacheInstaladores"
-$oInstaladorCache = Join-Path $oCacheDir $script:NombreInstaladorGit
-$oCmdGit = Join-Path $script:DianPs "asegurar_git.cmd"
+$script:oCacheDir = $null
+$script:oInstaladorCache = $null
+
+function CarpetaProyectoPresenteEnDisco {
+    return Test-Path -LiteralPath (Join-Path $script:DianApp "ConsultaTerceros.py")
+}
+
+function Resolver-RutasCacheGit {
+    if (CarpetaProyectoPresenteEnDisco) {
+        $script:oCacheDir = Join-Path $script:DianPs "CacheInstaladores"
+    } else {
+        $script:oCacheDir = Join-Path $env:TEMP "HerramientasDIANInstalar\CacheInstaladores"
+    }
+    New-Item -ItemType Directory -Force -Path $script:oCacheDir | Out-Null
+    $script:oInstaladorCache = Join-Path $script:oCacheDir $script:NombreInstaladorGit
+}
+
+function RutaCmdGitProyecto {
+    return Join-Path $script:DianPs "asegurar_git.cmd"
+}
 
 function Escribir-Titulo {
     param([string]$Texto)
@@ -210,6 +226,7 @@ function Actualizar-PathSesion {
 }
 
 function Leer-GitDesdeCmd {
+    $oCmdGit = RutaCmdGitProyecto
     if (-not (Test-Path -LiteralPath $oCmdGit)) { return $null }
     foreach ($oLinea in Get-Content -LiteralPath $oCmdGit -ErrorAction SilentlyContinue) {
         if ($oLinea -match '^\s*set\s+"DIAN_GIT=(.+)"\s*$') {
@@ -255,18 +272,18 @@ function Esperar-GitDisponible {
 }
 
 function Obtener-InstaladorGitEnDisco {
-    if ((Test-Path -LiteralPath $oInstaladorCache) -and ((Get-Item -LiteralPath $oInstaladorCache).Length -gt 5MB)) {
-        return $oInstaladorCache
+    Resolver-RutasCacheGit
+    if ((Test-Path -LiteralPath $script:oInstaladorCache) -and ((Get-Item -LiteralPath $script:oInstaladorCache).Length -gt 5MB)) {
+        return $script:oInstaladorCache
     }
-    New-Item -ItemType Directory -Force -Path $oCacheDir | Out-Null
     Write-Host "Descargando Git for Windows $($script:VersionGit) ..."
-    Write-Host "  -> $oInstaladorCache"
+    Write-Host "  -> $($script:oInstaladorCache)"
     try {
-        Descargar-ArchivoHttp -Url $script:UrlInstaladorGit -Destino $oInstaladorCache
+        Descargar-ArchivoHttp -Url $script:UrlInstaladorGit -Destino $script:oInstaladorCache
     } catch {
         throw "No se pudo descargar Git: $($_.Exception.Message)"
     }
-    return $oInstaladorCache
+    return $script:oInstaladorCache
 }
 
 function Ejecutar-InstaladorGit {
@@ -284,6 +301,7 @@ function Ejecutar-InstaladorGit {
 
 function Asegurar-GitInstalado {
     Actualizar-PathSesion
+    Resolver-RutasCacheGit
     $oGit = Buscar-Git
     if ($oGit) {
         Write-Host "[OK]   Git: $oGit" -ForegroundColor Green
@@ -347,6 +365,9 @@ function Escribir-CmdRutasGit {
         [string]$GitExe,
         [string]$CarpetaPs
     )
+    if (-not (CarpetaProyectoPresenteEnDisco)) {
+        return
+    }
     if (-not (Test-Path -LiteralPath $CarpetaPs)) {
         New-Item -ItemType Directory -Force -Path $CarpetaPs | Out-Null
     }
@@ -480,7 +501,6 @@ $script:oCodigoSalida = 0
 try {
     Escribir-Titulo "1. Git (AsegurarGit incorporado)"
     $oGit = Asegurar-GitInstalado
-    Escribir-CmdRutasGit -GitExe $oGit -CarpetaPs $script:DianPs
 
     Escribir-Titulo "2. Descarga del proyecto (archivos en esta carpeta)"
     Sincronizar-ProyectoEnCarpeta -GitExe $oGit -Carpeta $oDestino -RepoUrl $script:RepoUrl -Branch $script:Branch
