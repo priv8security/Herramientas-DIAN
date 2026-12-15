@@ -1057,7 +1057,7 @@ def _PpmIconoGui(pVentana, pTam, pRgbFondo, pRgbFrente, pPixeles):
                 oDatos.extend(pRgbFrente)
             else:
                 oDatos.extend(pRgbFondo)
-    oHeader = f"PPM\n{pTam} {pTam}\n255\n".encode()
+    oHeader = f"P6\n{pTam} {pTam}\n255\n".encode()
     return tk.PhotoImage(
         data=oHeader + bytes(oDatos),
         format="ppm",
