@@ -330,6 +330,34 @@ def NitSinDv(pNit):
         return oDigitos[:-1]
     return oDigitos
 
+# Función para extraer solo dígitos (sin quitar DV)
+
+def SoloDigitosNit(pValor):
+    return "".join(oCar for oCar in str(pValor) if oCar.isdigit())
+
+# Función para explicar por qué la edición deja el mismo NIT base
+
+def MensajeEdicionNitSinCambio(pNitAnterior, pNitNuevo):
+    oBaseAnterior = NitSinDv(pNitAnterior)
+    oBaseNuevo = NitSinDv(pNitNuevo)
+    oDigAnterior = SoloDigitosNit(pNitAnterior)
+    oDigNuevo = SoloDigitosNit(pNitNuevo)
+    oDv = CalcularDvNit(oBaseAnterior)
+    oDvTxt = FormatearDvSalida(oDv)
+    if oDigAnterior == oDigNuevo:
+        return "Ingresaste el mismo NIT."
+    if oBaseAnterior == oBaseNuevo:
+        return (
+            f"El NIT base sigue siendo {oBaseAnterior} (DV {oDvTxt}).\n\n"
+            "En la base se guarda sin el dígito de verificación al final. "
+            f"Por ejemplo, {oBaseAnterior}{oDvTxt} y {oBaseAnterior} son el mismo tercero.\n\n"
+            "Para cambiar a otro tercero, escribe un NIT base distinto."
+        )
+    return (
+        f"Tras normalizar, el NIT base no cambió (sigue {oBaseAnterior}).\n\n"
+        "Para usar otro tercero, escribe un NIT base distinto."
+    )
+
 # Función para convertir una fila SQLite en dict de tercero
 
 def TerceroDesdeFila(pFila):
@@ -672,6 +700,7 @@ def CambiarNitEnBd(pNitAnterior, pNitNuevo):
             "nit_anterior": oAnterior,
             "nit_nuevo": oNuevo,
             "actualizado": False,
+            "mensaje": MensajeEdicionNitSinCambio(pNitAnterior, pNitNuevo),
         }
     oClavesViejas = ClavesNitParaBusqueda(pNitAnterior)
     oConexion = ConectarDb()
@@ -2425,10 +2454,16 @@ def MostrarMenuGui():
                 parent=oVentana,
             )
             return
+        oInfoNit = ConsultarEstadoTerceroEnBd(oNit)
+        oDvActual = FormatearDvSalida(
+            oInfoNit.get("dv") or CalcularDvNit(NitSinDv(oNit))
+        )
         oNuevo = simpledialog.askstring(
             "Editar NIT",
-            f"NIT actual en la BD (sin DV): {oNit}\n\n"
-            "Nuevo NIT (solo dígitos, sin DV):",
+            f"NIT actual en la BD: {oNit}\n"
+            f"Dígito de verificación: {oDvActual}\n\n"
+            "Nuevo NIT base (sin DV al final). Si pegas el número con DV "
+            "(como en Excel), se tomará solo la parte base.",
             parent=oVentana,
             initialvalue=oNit,
         )
@@ -2443,11 +2478,10 @@ def MostrarMenuGui():
             messagebox.showerror("Editar NIT", str(oError), parent=oVentana)
             return
         if not oResultado.get("actualizado"):
-            messagebox.showinfo(
-                "Editar NIT",
-                "El NIT no cambió.",
-                parent=oVentana,
+            oTextoSinCambio = oResultado.get("mensaje") or MensajeEdicionNitSinCambio(
+                oNit, oNuevo
             )
+            messagebox.showinfo("Editar NIT", oTextoSinCambio, parent=oVentana)
             return
         messagebox.showinfo(
             "Editar NIT",
