@@ -1795,7 +1795,7 @@ def MostrarMenuGui():
     )
     oEtiquetaVersion.pack(anchor=tk.W, pady=(0, 4))
 
-    oEstado = tk.Label(oTabConsulta, text="Listo.", font=("Segoe UI", 10), fg="#333333")
+    oEstado = tk.Label(oTabConsulta, text="", font=("Segoe UI", 10), fg="#333333")
     oEstado.pack(anchor=tk.W, pady=(0, 6))
 
     tk.Label(
@@ -1983,7 +1983,7 @@ def MostrarMenuGui():
                         oBarra.stop()
                         oProgreso.destroy()
                         EstablecerBotones(True)
-                        oEstado.configure(text="Listo.")
+                        oEstado.configure(text="")
                         pAlFinalizar(oDato)
                         return
                     elif oTipo == "error":
