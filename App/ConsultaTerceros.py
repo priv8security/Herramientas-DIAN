@@ -1805,11 +1805,14 @@ def MostrarMenuGui():
         oVentana.update_idletasks()
         return max(320, int(oVentana.winfo_width() or oAnchoVentana) - 28)
 
+    oContenidoBannerActivo = {"datos": None}
+
     def _MostrarBannerSiHayContenido(pContenido):
         if not AplicarContenidoBannerEnTextoTk(
             oTextoDonacion, pContenido, pAnchoPixeles=_AnchoUtilBanner()
         ):
             return False
+        oContenidoBannerActivo["datos"] = pContenido
         try:
             oMarcoDonacion.pack(side=tk.TOP, fill=tk.X, before=oMarco)
         except tk.TclError:
@@ -1819,6 +1822,19 @@ def MostrarMenuGui():
         oMarcoDonacion.lift()
         return True
 
+    def _ReajustarBannerAlRedimensionar(_oEvento=None):
+        oDatos = oContenidoBannerActivo.get("datos")
+        if not oDatos:
+            return
+        try:
+            if not oMarcoDonacion.winfo_ismapped():
+                return
+        except tk.TclError:
+            return
+        AplicarContenidoBannerEnTextoTk(
+            oTextoDonacion, oDatos, pAnchoPixeles=_AnchoUtilBanner()
+        )
+
     def _IniciarCargaBannerDonacion():
         ProgramarCargaBannerConReintentos(
             oVentana,
@@ -1826,6 +1842,9 @@ def MostrarMenuGui():
             oDirectorio,
             oDirectorioApp,
         )
+
+    oVentana.bind("<Map>", lambda _e: _ReintentarBannerSiNoVisible(), add="+")
+    oVentana.bind("<Configure>", _ReajustarBannerAlRedimensionar, add="+")
 
     def _ReintentarBannerSiNoVisible():
         try:
@@ -2910,8 +2929,11 @@ def MostrarMenuGui():
 
     oVentana.update_idletasks()
 
+    oVentana.after(100, _IniciarCargaBannerDonacion)
+
     def _TrasComprobarActualizacion():
-        _IniciarCargaBannerDonacion()
+        _ReintentarBannerSiNoVisible()
+        CentrarVentanaTk(oVentana)
 
     oVentana.after_idle(_RevisionActualizacionAlInicioGui)
     oVentana.after_idle(_TrasComprobarActualizacion)

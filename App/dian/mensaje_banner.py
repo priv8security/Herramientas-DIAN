@@ -313,6 +313,17 @@ def ProgramarCargaBannerConReintentos(
     _oCargasBannerPorVentana[oClave] = oEstado
     pVentana.after(50, _IniciarDescarga)
 
+def _ColumnasTextoBannerParaPixeles(pWidget, pAnchoPixeles):
+    """Ancho del Text en caracteres según píxeles (no usar width=1: deja el widget a 1 px)."""
+    import tkinter.font as tkfont
+
+    oAncho = int(pAnchoPixeles)
+    if oAncho <= 80:
+        return None
+    oFuente = tkfont.Font(font=pWidget.cget("font"))
+    oAnchoChar = max(1, oFuente.measure("0"))
+    return max(28, min(140, int((oAncho - 32) / oAnchoChar)))
+
 def _AbrirEnlaceSeguro(pUrl):
     oUrl = (pUrl or "").strip()
     if not oUrl:
@@ -436,8 +447,10 @@ def _AplicarContenidoBannerEnTextoTkInterno(pWidget, pContenido, pAnchoPixeles=N
         pWidget.delete("1.0", tk.END)
         return False
 
-    if pAnchoPixeles and int(pAnchoPixeles) > 80:
-        pWidget.configure(width=1)
+    oColumnas = _ColumnasTextoBannerParaPixeles(pWidget, pAnchoPixeles)
+    if oColumnas:
+        pWidget.configure(width=oColumnas)
+    pWidget.update_idletasks()
     oLineas = int(pWidget.index("end-1c").split(".")[0])
     pWidget.configure(height=max(1, min(oLineas, 6)))
     return True
