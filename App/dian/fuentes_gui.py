@@ -14,6 +14,22 @@ oCaracteresIconoGui = {
     "actualizar": "\uf2f9",
 }
 
+# Colores de iconos (mismos tonos que los dibujos PPM legacy)
+oColoresIconoGui = {
+    "instalar": "#217546",
+    "masiva": "#0066aa",
+    "reconsultar": "#c86e0f",
+    "borrar": "#b72d2d",
+    "salir": "#464646",
+    "limpiar": "#646464",
+    "editar": "#0066aa",
+    "detalle": "#5c5c5c",
+    "actualizar": "#c86e0f",
+}
+
+oFuenteTextoBotonesGui = ("Segoe UI", 9)
+oTamanoFuenteIconosGui = 12
+
 oCaracterPruebaFaSolid = "\uf019"
 
 # Función para la ruta de fa-solid-900.ttf en App/fonts
@@ -25,6 +41,9 @@ def RutaFuenteFaSolid(pDirectorioApp):
 
 def CaracterIconoGui(pClave):
     return oCaracteresIconoGui.get(pClave, "")
+
+def ColorIconoGui(pClave):
+    return oColoresIconoGui.get(pClave, "#333333")
 
 def _FamiliasFontAwesomeSolidCandidatas(pFamiliasTk):
     oVistas = set()
@@ -53,7 +72,9 @@ def _FuenteMuestraIconosFa(pFuente):
 
 # Función para crear la fuente Font Awesome en tkinter (mantener referencia viva)
 
-def CrearFuenteIconosGui(pVentana, pDirectorioApp, pTam=11):
+def CrearFuenteIconosGui(pVentana, pDirectorioApp, pTam=None):
+    if pTam is None:
+        pTam = oTamanoFuenteIconosGui
     import tkinter as tk
     import tkinter.font as tkfont
 
