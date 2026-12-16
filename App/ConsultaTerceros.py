@@ -1792,10 +1792,12 @@ def MostrarMenuGui():
     from dian.fuentes_gui import CaracterIconoGui, CrearFuenteIconosGui
 
     oFuenteIconosGui = CrearFuenteIconosGui(oVentana, oDirectorioApp, pTam=11)
-    oIconosGui, oRefsIconosGui = CrearIconosBotonesGui(oVentana)
-    oVentana._iconos_botones_gui = oRefsIconosGui
     if oFuenteIconosGui is not None:
+        oIconosGui, oRefsIconosGui = {}, []
         oVentana._fuente_iconos_gui = oFuenteIconosGui
+    else:
+        oIconosGui, oRefsIconosGui = CrearIconosBotonesGui(oVentana)
+    oVentana._iconos_botones_gui = oRefsIconosGui
 
     oMarcoRegistro = tk.Frame(oTabConsulta)
     oMarcoRegistro.pack(fill=tk.X, pady=(0, 4))
@@ -2126,10 +2128,11 @@ def MostrarMenuGui():
     oMarcoBotones.pack(fill=tk.X)
 
     def _BotonAccion(pMarco, pClaveIcono, pTexto, pComando, pLado=tk.LEFT, pPadx=(0, 6)):
-        if oFuenteIconosGui and CaracterIconoGui(pClaveIcono):
+        oCaracterFa = CaracterIconoGui(pClaveIcono)
+        if oFuenteIconosGui and oCaracterFa:
             oBtn = tk.Button(
                 pMarco,
-                text=f" {CaracterIconoGui(pClaveIcono)}  {pTexto}",
+                text=f" {oCaracterFa}  {pTexto}",
                 font=oFuenteIconosGui,
                 command=pComando,
                 padx=6,
