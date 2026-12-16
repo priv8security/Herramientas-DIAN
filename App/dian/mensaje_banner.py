@@ -319,6 +319,85 @@ def ProgramarCargaBannerConReintentos(
     _oCargasBannerPorVentana[oClave] = oEstado
     pVentana.after(50, _IniciarDescarga)
 
+_oColorFondoBannerGui = "#e8f5e9"
+_oColorTextoBannerGui = "#1b5e20"
+_oColorEnlaceBannerGui = "#0d5c1f"
+
+
+def ConstruirBannerEnMarco(pMarco, pContenido, pWraplength=860):
+    """Banner con Labels (más fiable que Text en Windows / pythonw)."""
+    import tkinter as tk
+
+    oFondo = _oColorFondoBannerGui
+    for oHijo in list(pMarco.winfo_children()):
+        oHijo.destroy()
+    if not pContenido:
+        return False
+    oWrap = max(220, int(pWraplength or 860))
+    oFuente = ("Segoe UI", 9)
+    oFuenteNegrita = ("Segoe UI", 9, "bold")
+
+    if pContenido.get("modo") == "texto":
+        oTexto = _PrepararTextoBannerVisible(pContenido.get("texto", "")).strip()
+        if not oTexto:
+            return False
+        tk.Label(
+            pMarco,
+            text=oTexto,
+            font=oFuente,
+            fg=_oColorTextoBannerGui,
+            bg=oFondo,
+            wraplength=oWrap,
+            justify=tk.RIGHT,
+            anchor=tk.E,
+        ).pack(fill=tk.X, anchor=tk.E)
+        return True
+
+    oTokens = _TokensDesdeHtml(pContenido.get("html", ""))
+    if not oTokens:
+        return False
+    oLinea = tk.Frame(pMarco, bg=oFondo)
+    oLinea.pack(fill=tk.X, anchor=tk.E)
+    oInner = tk.Frame(oLinea, bg=oFondo)
+    oInner.pack(side=tk.RIGHT, anchor=tk.E)
+
+    def _AgregarTexto(pTexto, pNegrita=False):
+        if not (pTexto or "").strip():
+            return
+        tk.Label(
+            oInner,
+            text=pTexto,
+            font=oFuenteNegrita if pNegrita else oFuente,
+            fg=_oColorTextoBannerGui,
+            bg=oFondo,
+        ).pack(side=tk.LEFT)
+
+    def _AgregarEnlace(pPartes, pUrl):
+        oPartesTexto = [oP for oP in pPartes if len(oP) >= 2 and oP[1]]
+        oTextoEnlace = "".join(oP[1] for oP in oPartesTexto)
+        if not oTextoEnlace:
+            oTextoEnlace = pUrl
+        oNegrita = any(len(oP) > 2 and oP[2] for oP in oPartesTexto)
+        oLbl = tk.Label(
+            oInner,
+            text=oTextoEnlace,
+            font=oFuenteNegrita if oNegrita else oFuente,
+            fg=_oColorEnlaceBannerGui,
+            bg=oFondo,
+            cursor="hand2",
+            underline=1,
+        )
+        oLbl.pack(side=tk.LEFT)
+        oLbl.bind("<Button-1>", lambda _e, u=pUrl: _AbrirEnlaceSeguro(u))
+
+    for oToken in oTokens:
+        if oToken[0] == "texto":
+            _AgregarTexto(oToken[1], oToken[2])
+        else:
+            _AgregarEnlace(oToken[1], oToken[2])
+    return bool(oInner.winfo_children())
+
+
 def _ColumnasTextoBannerParaPixeles(pWidget, pAnchoPixeles):
     """Ancho del Text en caracteres según píxeles (no usar width=1: deja el widget a 1 px)."""
     import tkinter.font as tkfont

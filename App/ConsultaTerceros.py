@@ -1,5 +1,6 @@
 import argparse
 import contextlib
+import os
 import io
 import queue
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -16,8 +17,7 @@ from pathlib import Path
 
 from dian.config_env import ConfigEnv
 from dian.mensaje_banner import (
-    AplicarContenidoBannerEnTextoTk,
-    BloquearEdicionTextoBanner,
+    ConstruirBannerEnMarco,
     ObtenerBannerRemoto,
     ProgramarCargaBannerConReintentos,
     ReiniciarProgramacionBanner,
@@ -1775,22 +1775,9 @@ def MostrarMenuGui():
     oVentana.withdraw()
 
     oMarcoDonacion = tk.Frame(oVentana, bg="#e8f5e9", bd=0, highlightthickness=0)
-    oTextoDonacion = tk.Text(
-        oMarcoDonacion,
-        height=1,
-        wrap=tk.WORD,
-        font=("Segoe UI", 9),
-        fg="#1b5e20",
-        bg="#e8f5e9",
-        bd=0,
-        highlightthickness=0,
-        padx=14,
-        pady=8,
-        relief=tk.FLAT,
-    )
-    oTextoDonacion.pack(fill=tk.X, anchor=tk.E)
+    oMarcoBannerContenido = tk.Frame(oMarcoDonacion, bg="#e8f5e9", bd=0, highlightthickness=0)
+    oMarcoBannerContenido.pack(fill=tk.X, padx=14, pady=8)
     tk.Frame(oMarcoDonacion, height=1, bg="#a5d6a7", bd=0, highlightthickness=0).pack(fill=tk.X)
-    BloquearEdicionTextoBanner(oTextoDonacion)
 
     oMarco = tk.Frame(oVentana, padx=12, pady=12)
 
@@ -1820,11 +1807,7 @@ def MostrarMenuGui():
 
     def _BannerPareceVisible():
         try:
-            return (
-                oMarcoDonacion.winfo_ismapped()
-                and oMarcoDonacion.winfo_height() > 6
-                and oTextoDonacion.winfo_height() > 6
-            )
+            return oMarcoDonacion.winfo_ismapped() and oMarcoDonacion.winfo_height() > 12
         except tk.TclError:
             return False
 
@@ -1834,8 +1817,8 @@ def MostrarMenuGui():
         if not _VentanaListaParaBanner():
             oPendienteBanner["datos"] = pContenido
             return False
-        if not AplicarContenidoBannerEnTextoTk(
-            oTextoDonacion, pContenido, pAnchoPixeles=_AnchoUtilBanner()
+        if not ConstruirBannerEnMarco(
+            oMarcoBannerContenido, pContenido, _AnchoUtilBanner()
         ):
             return False
         oContenidoBannerActivo["datos"] = pContenido
@@ -1847,7 +1830,9 @@ def MostrarMenuGui():
         except tk.TclError:
             oMarcoDonacion.pack(side=tk.TOP, fill=tk.X)
         oVentana.update_idletasks()
-        CentrarVentanaTk(oVentana)
+        if not getattr(oVentana, "_dian_banner_centro_hecho", False):
+            CentrarVentanaTk(oVentana)
+            oVentana._dian_banner_centro_hecho = True
         oMarcoDonacion.lift()
         return _BannerPareceVisible()
 
@@ -1870,18 +1855,6 @@ def MostrarMenuGui():
         if not oPendienteBanner.get("after_id"):
             oPendienteBanner["after_id"] = oVentana.after(250, _ProcesarBannerPendiente)
         return False
-
-    def _ReajustarBannerAlRedimensionar(_oEvento=None):
-        oDatos = oContenidoBannerActivo.get("datos")
-        if not oDatos:
-            return
-        try:
-            if not oMarcoDonacion.winfo_ismapped():
-                return
-        except tk.TclError:
-            return
-        if _VentanaListaParaBanner():
-            _PintarBannerEnPantalla(oDatos)
 
     def _AsegurarBannerVisible():
         if _BannerPareceVisible():
@@ -1911,7 +1884,6 @@ def MostrarMenuGui():
         )
 
     oVentana.bind("<Map>", lambda _e: _ReintentarBannerSiNoVisible(), add="+")
-    oVentana.bind("<Configure>", _ReajustarBannerAlRedimensionar, add="+")
 
     def _ReintentarBannerSiNoVisible():
         if _BannerPareceVisible():
@@ -3011,6 +2983,29 @@ def MostrarMenuGui():
 
     oVentana.after_idle(_RevisionActualizacionAlInicioGui)
     oVentana.after_idle(_TrasComprobarActualizacion)
+
+    if os.environ.get("DIAN_PROBAR_BANNER_GUI", "").strip() in ("1", "true", "si", "sí"):
+
+        def _CerrarPruebaBannerGui():
+            import sys
+
+            oOk = _BannerPareceVisible()
+            oAlto = 0
+            try:
+                oAlto = int(oMarcoDonacion.winfo_height())
+            except tk.TclError:
+                pass
+            print(
+                f"DIAN_PROBAR_BANNER ok={oOk} alto_marco={oAlto}",
+                flush=True,
+            )
+            try:
+                oVentana.destroy()
+            except tk.TclError:
+                pass
+            raise SystemExit(0 if oOk else 2)
+
+        oVentana.after(12000, _CerrarPruebaBannerGui)
 
     oVentana.mainloop()
 
