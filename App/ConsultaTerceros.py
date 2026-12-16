@@ -1790,10 +1790,9 @@ def MostrarMenuGui():
     CargarCuadroNitsDesdeArchivo()
 
     from dian.fuentes_gui import (
-        CaracterIconoGui,
-        ColorIconoGui,
+        ConfigurarEstadoBotonGuiIcono,
+        CrearBotonGuiConIcono,
         CrearFuenteIconosGui,
-        oFuenteTextoBotonesGui,
     )
 
     oFuenteIconosGui = CrearFuenteIconosGui(oVentana, oDirectorioApp)
@@ -1807,34 +1806,17 @@ def MostrarMenuGui():
     oMarcoRegistro = tk.Frame(oTabConsulta)
     oMarcoRegistro.pack(fill=tk.X, pady=(0, 4))
     tk.Label(oMarcoRegistro, text="Registro del proceso:", font=("Segoe UI", 9)).pack(side=tk.LEFT)
-    if oFuenteIconosGui:
-        oMarcoLimpiarLog = tk.Frame(oMarcoRegistro)
-        tk.Label(
-            oMarcoLimpiarLog,
-            text=CaracterIconoGui("limpiar"),
-            font=oFuenteIconosGui,
-            fg=ColorIconoGui("limpiar"),
-        ).pack(side=tk.LEFT, padx=(0, 4))
-        oBotonLimpiarLog = tk.Button(
-            oMarcoLimpiarLog,
-            text="Limpiar registro",
-            font=oFuenteTextoBotonesGui,
-            padx=4,
-            pady=1,
-        )
-        oBotonLimpiarLog.pack(side=tk.LEFT)
-        oMarcoLimpiarLog.pack(side=tk.RIGHT)
-    else:
-        oBotonLimpiarLog = tk.Button(
-            oMarcoRegistro,
-            text=" Limpiar registro",
-            image=oIconosGui["limpiar"],
-            compound=tk.LEFT,
-            padx=4,
-            pady=1,
-        )
-    if not oFuenteIconosGui:
-        oBotonLimpiarLog.pack(side=tk.RIGHT)
+    oBotonLimpiarLog = CrearBotonGuiConIcono(
+        oMarcoRegistro,
+        "Limpiar registro",
+        "limpiar",
+        lambda: None,
+        pFuenteIconosFa=oFuenteIconosGui,
+        pIconosPpm=oIconosGui if oIconosGui else None,
+        pPadxInterior=(4, 6),
+        pPadxVertical=1,
+        pLado=tk.RIGHT,
+    )
 
     oLog = scrolledtext.ScrolledText(oTabConsulta, height=11, wrap=tk.WORD, font=("Consolas", 10))
     oLog.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
@@ -1869,14 +1851,14 @@ def MostrarMenuGui():
 
     MostrarPlaceholderLog()
 
-    oBotonLimpiarLog.configure(command=LimpiarRegistro)
+    if getattr(oBotonLimpiarLog, "_dian_boton_icono", False):
+        oBotonLimpiarLog._dian_comando = LimpiarRegistro
+    else:
+        oBotonLimpiarLog.configure(command=LimpiarRegistro)
 
     def EstablecerBotones(pActivo):
-        oEstadoBoton = tk.NORMAL if pActivo else tk.DISABLED
-        oBotonInstalar.configure(state=oEstadoBoton)
-        oBotonMasiva.configure(state=oEstadoBoton)
-        oBotonReconsultarDb.configure(state=oEstadoBoton)
-        oBotonBorrar.configure(state=oEstadoBoton)
+        for oBtn in (oBotonInstalar, oBotonMasiva, oBotonReconsultarDb, oBotonBorrar):
+            ConfigurarEstadoBotonGuiIcono(oBtn, pActivo)
 
     def EjecutarTareaEnFondo(pTitulo, pMensajeInicial, pFuncion, pArgs, pAlFinalizar):
         oCola = queue.Queue()
@@ -2143,41 +2125,16 @@ def MostrarMenuGui():
     oMarcoBotones.pack(fill=tk.X)
 
     def _BotonAccion(pMarco, pClaveIcono, pTexto, pComando, pLado=tk.LEFT, pPadx=(0, 6)):
-        oCaracterFa = CaracterIconoGui(pClaveIcono)
-        if oFuenteIconosGui and oCaracterFa:
-            oMarcoBtn = tk.Frame(pMarco)
-            oMarcoBtn.pack(side=pLado, padx=pPadx)
-            tk.Label(
-                oMarcoBtn,
-                text=oCaracterFa,
-                font=oFuenteIconosGui,
-                fg=ColorIconoGui(pClaveIcono),
-            ).pack(side=tk.LEFT, padx=(0, 4))
-            oBtn = tk.Button(
-                oMarcoBtn,
-                text=pTexto,
-                font=oFuenteTextoBotonesGui,
-                command=pComando,
-                padx=4,
-                pady=3,
-            )
-            oBtn.pack(side=tk.LEFT)
-            return oBtn
-        oKwBtn = {
-            "command": pComando,
-            "padx": 6,
-            "pady": 3,
-            "font": oFuenteTextoBotonesGui,
-        }
-        if pClaveIcono in oIconosGui:
-            oKwBtn["text"] = f" {pTexto}"
-            oKwBtn["image"] = oIconosGui[pClaveIcono]
-            oKwBtn["compound"] = tk.LEFT
-        else:
-            oKwBtn["text"] = pTexto
-        oBtn = tk.Button(pMarco, **oKwBtn)
-        oBtn.pack(side=pLado, padx=pPadx)
-        return oBtn
+        return CrearBotonGuiConIcono(
+            pMarco,
+            pTexto,
+            pClaveIcono,
+            pComando,
+            pFuenteIconosFa=oFuenteIconosGui,
+            pIconosPpm=oIconosGui if oIconosGui else None,
+            pLado=pLado,
+            pPadxExterno=pPadx,
+        )
 
     _BotonAccion(
         oMarcoBotones, "salir", "Salir", oVentana.destroy, pLado=tk.RIGHT, pPadx=(8, 0)
