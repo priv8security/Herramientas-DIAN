@@ -1,0 +1,162 @@
+2026-12-15 23:29:51 | ERROR | excepción no capturada | Traceback (most recent call last):
+  File "C:\xampp\htdocs\Herramientas DIAN\App\dian\fuentes_gui.py", line 36, in CrearFuenteIconosGui
+    return tkfont.Font(root=pVentana, file=str(oRuta), size=pTam)
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\priv8\AppData\Local\Python\pythoncore-3.15-64\Lib\tkinter\font.py", line 103, in __init__
+    tk.call("font", "create", self.name, *font)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_tkinter.TclError: bad option "-file": must be -family, -size, -weight, -slant, -underline, or -overstrike
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 3220, in <module>
+    EjecutarCli()
+    ~~~~~~~~~~~^^
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 3109, in EjecutarCli
+    MostrarMenuGui()
+    ~~~~~~~~~~~~~~^^
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 1794, in MostrarMenuGui
+    oFuenteIconosGui = CrearFuenteIconosGui(oVentana, oDirectorioApp, pTam=11)
+  File "C:\xampp\htdocs\Herramientas DIAN\App\dian\fuentes_gui.py", line 37, in CrearFuenteIconosGui
+    except (OSError, tkfont.TclError):
+                     ^^^^^^^^^^^^^^^
+  File "C:\Users\priv8\AppData\Local\Python\pythoncore-3.15-64\Lib\tkinter\font.py", line 224, in __getattr__
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+AttributeError: module 'tkinter.font' has no attribute 'TclError'. Did you mean '.tkinter.TclError' instead of '.TclError'?
+
+2026-12-15 23:29:52 | ERROR | excepción no capturada | Traceback (most recent call last):
+  File "C:\xampp\htdocs\Herramientas DIAN\App\dian\fuentes_gui.py", line 36, in CrearFuenteIconosGui
+    return tkfont.Font(root=pVentana, file=str(oRuta), size=pTam)
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\priv8\AppData\Local\Python\pythoncore-3.15-64\Lib\tkinter\font.py", line 103, in __init__
+    tk.call("font", "create", self.name, *font)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_tkinter.TclError: bad option "-file": must be -family, -size, -weight, -slant, -underline, or -overstrike
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 3220, in <module>
+    EjecutarCli()
+    ~~~~~~~~~~~^^
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 3109, in EjecutarCli
+    MostrarMenuGui()
+    ~~~~~~~~~~~~~~^^
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 1794, in MostrarMenuGui
+    oFuenteIconosGui = CrearFuenteIconosGui(oVentana, oDirectorioApp, pTam=11)
+  File "C:\xampp\htdocs\Herramientas DIAN\App\dian\fuentes_gui.py", line 37, in CrearFuenteIconosGui
+    except (OSError, tkfont.TclError):
+                     ^^^^^^^^^^^^^^^
+  File "C:\Users\priv8\AppData\Local\Python\pythoncore-3.15-64\Lib\tkinter\font.py", line 224, in __getattr__
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+AttributeError: module 'tkinter.font' has no attribute 'TclError'. Did you mean '.tkinter.TclError' instead of '.TclError'?
+
+2026-12-15 23:30:02 | ERROR | excepción no capturada | Traceback (most recent call last):
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 3220, in <module>
+    EjecutarCli()
+    ~~~~~~~~~~~^^
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 3217, in EjecutarCli
+    MostrarMenu()
+    ~~~~~~~~~~~^^
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 1401, in MostrarMenu
+    oOpcion = input("Opción: ").strip()
+              ~~~~~^^^^^^^^^^^^
+EOFError: EOF when reading a line
+
+2026-12-15 23:30:08 | ERROR | excepción no capturada | Traceback (most recent call last):
+  File "C:\xampp\htdocs\Herramientas DIAN\App\dian\fuentes_gui.py", line 36, in CrearFuenteIconosGui
+    return tkfont.Font(root=pVentana, file=str(oRuta), size=pTam)
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\priv8\AppData\Local\Python\pythoncore-3.15-64\Lib\tkinter\font.py", line 103, in __init__
+    tk.call("font", "create", self.name, *font)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_tkinter.TclError: bad option "-file": must be -family, -size, -weight, -slant, -underline, or -overstrike
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 3220, in <module>
+    EjecutarCli()
+    ~~~~~~~~~~~^^
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 3109, in EjecutarCli
+    MostrarMenuGui()
+    ~~~~~~~~~~~~~~^^
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 1794, in MostrarMenuGui
+    oFuenteIconosGui = CrearFuenteIconosGui(oVentana, oDirectorioApp, pTam=11)
+  File "C:\xampp\htdocs\Herramientas DIAN\App\dian\fuentes_gui.py", line 37, in CrearFuenteIconosGui
+    except (OSError, tkfont.TclError):
+                     ^^^^^^^^^^^^^^^
+  File "C:\Users\priv8\AppData\Local\Python\pythoncore-3.15-64\Lib\tkinter\font.py", line 224, in __getattr__
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+AttributeError: module 'tkinter.font' has no attribute 'TclError'. Did you mean '.tkinter.TclError' instead of '.TclError'?
+
+2026-12-15 23:30:10 | ERROR | excepción no capturada | Traceback (most recent call last):
+  File "C:\xampp\htdocs\Herramientas DIAN\App\dian\fuentes_gui.py", line 36, in CrearFuenteIconosGui
+    return tkfont.Font(root=pVentana, file=str(oRuta), size=pTam)
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\priv8\AppData\Local\Python\pythoncore-3.15-64\Lib\tkinter\font.py", line 103, in __init__
+    tk.call("font", "create", self.name, *font)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_tkinter.TclError: bad option "-file": must be -family, -size, -weight, -slant, -underline, or -overstrike
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 3220, in <module>
+    EjecutarCli()
+    ~~~~~~~~~~~^^
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 3109, in EjecutarCli
+    MostrarMenuGui()
+    ~~~~~~~~~~~~~~^^
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 1794, in MostrarMenuGui
+    oFuenteIconosGui = CrearFuenteIconosGui(oVentana, oDirectorioApp, pTam=11)
+  File "C:\xampp\htdocs\Herramientas DIAN\App\dian\fuentes_gui.py", line 37, in CrearFuenteIconosGui
+    except (OSError, tkfont.TclError):
+                     ^^^^^^^^^^^^^^^
+  File "C:\Users\priv8\AppData\Local\Python\pythoncore-3.15-64\Lib\tkinter\font.py", line 224, in __getattr__
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+AttributeError: module 'tkinter.font' has no attribute 'TclError'. Did you mean '.tkinter.TclError' instead of '.TclError'?
+
+2026-12-15 23:30:18 | ERROR | excepción no capturada | Traceback (most recent call last):
+  File "C:\xampp\htdocs\Herramientas DIAN\App\dian\fuentes_gui.py", line 36, in CrearFuenteIconosGui
+    return tkfont.Font(root=pVentana, file=str(oRuta), size=pTam)
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\priv8\AppData\Local\Python\pythoncore-3.15-64\Lib\tkinter\font.py", line 103, in __init__
+    tk.call("font", "create", self.name, *font)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_tkinter.TclError: bad option "-file": must be -family, -size, -weight, -slant, -underline, or -overstrike
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 3220, in <module>
+    EjecutarCli()
+    ~~~~~~~~~~~^^
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 3109, in EjecutarCli
+    MostrarMenuGui()
+    ~~~~~~~~~~~~~~^^
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 1794, in MostrarMenuGui
+    oFuenteIconosGui = CrearFuenteIconosGui(oVentana, oDirectorioApp, pTam=11)
+  File "C:\xampp\htdocs\Herramientas DIAN\App\dian\fuentes_gui.py", line 37, in CrearFuenteIconosGui
+    except (OSError, tkfont.TclError):
+                     ^^^^^^^^^^^^^^^
+  File "C:\Users\priv8\AppData\Local\Python\pythoncore-3.15-64\Lib\tkinter\font.py", line 224, in __getattr__
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+AttributeError: module 'tkinter.font' has no attribute 'TclError'. Did you mean '.tkinter.TclError' instead of '.TclError'?
+
+2026-12-15 23:30:31 | ERROR | excepción no capturada | Traceback (most recent call last):
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 3220, in <module>
+    EjecutarCli()
+    ~~~~~~~~~~~^^
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 3109, in EjecutarCli
+    MostrarMenuGui()
+    ~~~~~~~~~~~~~~^^
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 2599, in MostrarMenuGui
+    _BotonAccion(oMarcoBotonesBd, "actualizar", "Actualizar lista", RefrescarTablaBd)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\Herramientas DIAN\App\ConsultaTerceros.py", line 2142, in _BotonAccion
+    image=oIconosGui[pClaveIcono],
+          ~~~~~~~~~~^^^^^^^^^^^^^
+KeyError: 'actualizar'
+

@@ -2136,15 +2136,14 @@ def MostrarMenuGui():
                 pady=3,
             )
         else:
-            oBtn = tk.Button(
-                pMarco,
-                text=f" {pTexto}",
-                image=oIconosGui[pClaveIcono],
-                compound=tk.LEFT,
-                command=pComando,
-                padx=6,
-                pady=3,
-            )
+            oKwBtn = {"command": pComando, "padx": 6, "pady": 3}
+            if pClaveIcono in oIconosGui:
+                oKwBtn["text"] = f" {pTexto}"
+                oKwBtn["image"] = oIconosGui[pClaveIcono]
+                oKwBtn["compound"] = tk.LEFT
+            else:
+                oKwBtn["text"] = pTexto
+            oBtn = tk.Button(pMarco, **oKwBtn)
         oBtn.pack(side=pLado, padx=pPadx)
         return oBtn
 

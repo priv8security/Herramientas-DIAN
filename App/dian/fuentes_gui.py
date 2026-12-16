@@ -27,6 +27,7 @@ def CaracterIconoGui(pClave):
 # Función para crear la fuente Font Awesome en tkinter (mantener referencia viva)
 
 def CrearFuenteIconosGui(pVentana, pDirectorioApp, pTam=11):
+    import tkinter as tk
     import tkinter.font as tkfont
 
     oRuta = RutaFuenteFaSolid(pDirectorioApp)
@@ -34,5 +35,5 @@ def CrearFuenteIconosGui(pVentana, pDirectorioApp, pTam=11):
         return None
     try:
         return tkfont.Font(root=pVentana, file=str(oRuta), size=pTam)
-    except (OSError, tkfont.TclError):
+    except (OSError, tk.TclError):
         return None
