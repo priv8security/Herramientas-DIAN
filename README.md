@@ -40,7 +40,7 @@ La **primera** descarga incluye `App\DB\TercerosDIAN.db` del repo; en **actualiz
 En cada cliente:
 
 1. Al publicar con **`Publicar-Main.bat`** se sube `CheckForUpdates.txt` con solo la versión (`vX.Y.Z`; el parche sube automático).
-2. Al abrir **`ConsultaTerceros.bat`**, el programa hace `git fetch` y muestra **«Nueva versión disponible»**; el usuario elige si descarga desde GitHub.
+2. Al abrir **`ConsultaTerceros.bat`**, el programa hace `git fetch` y, si **origin tiene commits distintos** a tu copia (`HEAD` ≠ `FETCH_HEAD`), ofrece sincronizar; el usuario elige si descarga desde GitHub.
 
 Se sincroniza el repo con git. **No se sustituye**:
 
@@ -62,7 +62,7 @@ El resto del código y archivos de configuración de ejemplo sí se actualizan.
 5. Caché opcional en `App/PS/CacheInstaladores/` (Git si falta; wheels pip si faltan librerías). Python se instala en el paso 2, no se guarda en caché.
 6. **Font Awesome** (`fa-solid-900.ttf`) en `App/fonts/` y registro en el perfil de Windows (iconos de la ventana; ver `App/PS/Instalar-FuentesGui.ps1`). `Install.bat` lo ejecuta tras clonar el repo.
 
-Las **actualizaciones de versión** se aplican al abrir `ConsultaTerceros.bat` (señal `CheckForUpdates.txt` + git), no en `Check.bat`.
+Las **actualizaciones del código** se ofrecen al abrir `ConsultaTerceros.bat` (comparación git con origin), no en `Check.bat`.
 
 ## Requisitos
 
@@ -91,9 +91,9 @@ En `.env`:
 | `DIAN_GIT_BRANCH` | Rama a sincronizar (por defecto `main`). |
 | `DIAN_MENSAJE_DONACION_URL` | (Opcional) URL de un `.txt` o HTML simple para la franja superior de donación en la GUI. Líneas con `#` se ignoran. |
 
-### Señal en el repo (`CheckForUpdates.txt`)
+### Detección de cambios (git + `CheckForUpdates.txt` opcional)
 
-El cliente hace **`git fetch`** y lee `CheckForUpdates.txt` del commit remoto (`git show FETCH_HEAD:CheckForUpdates.txt`). Si la **versión publicada** difiere de la instalada, ofrece descargar (si ya coinciden, no vuelve a preguntar):
+El cliente hace **`git fetch`** y compara el commit local con `FETCH_HEAD`. Si hay **cambios en origin**, ofrece descargar. `CheckForUpdates.txt` en el remoto solo **informa la versión** en el mensaje (`vX.Y.Z`); no hace falta subir ese archivo para que un `git push` de código se detecte:
 
 1. `git fetch --depth 1 origin <rama>`
 2. `git checkout -B <rama> FETCH_HEAD` y `git reset --hard <rama>`
@@ -102,7 +102,7 @@ Así se actualizan **todos** los archivos versionados del repo (README, `Reempla
 
 El repo incluye **todo** (`.env`, `App/DB/TercerosDIAN.db`, `CheckForUpdates.txt`, etc.) para que la **primera** descarga (`Install.bat` / `--instalar-inicial`) sea completa. En **actualizaciones** (`ConsultaTerceros.bat`) el `git reset` sustituye todos los archivos versionados **excepto** `App/DB/TercerosDIAN.db` local. En `.gitignore` quedan solo `__pycache__`, `App/PS/CacheInstaladores/` y los `asegurar_*.cmd` generados en cada PC.
 
-En **GitHub**, el archivo lleva una línea con la versión publicada, por ejemplo `v1.0.1` (sin `UPDATE|`). Si cambia esa línea, el cliente detecta nueva versión.
+En **GitHub**, conviene mantener `CheckForUpdates.txt` con `vX.Y.Z` (Publicar-Main.bat lo sube al publicar) para que el diálogo muestre la versión; la decisión de actualizar depende del **commit remoto**, no solo de ese archivo.
 
 Al publicar (desarrollador):
 
@@ -135,7 +135,7 @@ v1.0.0
 |---------|------|
 | `config_env.py` | Lectura/escritura `.env` (consulta + git) |
 | `consola.py` | Colores y mensajes en terminal |
-| `actualizacion_git.py` | `git fetch`, `CheckForUpdates.txt`, sincronizar repo |
+| `actualizacion_git.py` | `git fetch`, comparar commits, sincronizar repo |
 
 `ConsultaTerceros.py` y `actualizacion.py` son **entradas**; la lógica repetida vive en `dian/`.
 

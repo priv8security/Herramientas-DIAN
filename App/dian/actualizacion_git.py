@@ -487,7 +487,35 @@ def InstalarDesdeGitRemoto(
         "instalacion": True,
     }
 
-# Función principal: git fetch + CheckForUpdates.txt del remoto + sincronización
+def _VersionPublicadaDesdeFetch(pGit, pRaiz):
+    oTexto = LeerTextoArchivoEnGit(
+        pGit,
+        pRaiz,
+        "FETCH_HEAD",
+        oNombreArchivoActualizaciones,
+    )
+    if not oTexto:
+        return None
+    return LeerVersionPublicadaRemota(oTexto)
+
+def _TextoDetalleCambioRemoto(pFetchInfo, pVersionPublicada, pVersionLocal):
+    oHead = (pFetchInfo.get("head") or "").strip()
+    oFetch = (pFetchInfo.get("commit") or "").strip()
+    oLineas = []
+    if pVersionPublicada:
+        oLineas.append(f"Versión en GitHub: v{pVersionPublicada}")
+    if pVersionLocal and pVersionPublicada and pVersionLocal != pVersionPublicada:
+        oLineas.append(f"Versión en este equipo: v{pVersionLocal}")
+    if oHead and oFetch:
+        oLineas.append(f"Commit local: {oHead[:12]}")
+        oLineas.append(f"Commit en origin: {oFetch[:12]}")
+    elif oFetch:
+        oLineas.append(f"Commit en origin: {oFetch[:12]}")
+    if not oLineas:
+        oLineas.append("Hay cambios nuevos en el repositorio remoto.")
+    return "\n".join(oLineas)
+
+# Función principal: git fetch; si HEAD ≠ FETCH_HEAD ofrece sincronizar (versión es solo informativa)
 
 def VerificarYActualizarSiAplica(
     pDirectorioRaiz,
@@ -517,50 +545,23 @@ def VerificarYActualizarSiAplica(
     except Exception as oError:
         return {"actualizado": False, "motivo": "error_git", "error": str(oError)}
 
-    oTextoSenal = LeerTextoArchivoEnGit(
-        oGit,
-        pDirectorioRaiz,
-        "FETCH_HEAD",
-        oNombreArchivoActualizaciones,
-    )
-    if not oTextoSenal:
-        return {"actualizado": False, "motivo": "sin_check_for_updates_remoto"}
-
-    oHaySenal, oVersionPublicada = LeerSenalActualizacionRemota(oTextoSenal)
-    if not oHaySenal:
-        return {
-            "actualizado": False,
-            "motivo": "sin_senal_update",
-            "version": oVersionPublicada,
-            "auto_actualizar": oAutoActualizar,
-        }
-
-    oEstado = CargarEstadoLocal(oDirectorioPs)
+    oVersionPublicada = _VersionPublicadaDesdeFetch(oGit, pDirectorioRaiz)
     oVersionLocal = VersionInstaladaLocal(pDirectorioRaiz, oDirectorioPs)
-    oCommitEstado = (oEstado.get("commit") or "").strip()
-    oVersion = oVersionPublicada or "?"
-    oMismaVersion = (
-        oVersionLocal
-        and oVersionPublicada
-        and NormalizarVersion(oVersionLocal) == NormalizarVersion(oVersionPublicada)
-    )
-    if oMismaVersion:
-        # Misma versión en CheckForUpdates remoto y local: no volver a preguntar aunque HEAD ≠ FETCH (p. ej. ya actualizó o hay commits locales).
-        oCommitFetch = (oPrevio.get("commit") or "").strip()
+
+    if not oPrevio.get("cambio"):
         if oVersionPublicada:
             GuardarVersionClickOnce(pDirectorioRaiz, oVersionPublicada)
-        if oCommitFetch:
             GuardarEstadoLocal(
                 oDirectorioPs,
                 pVersion=oVersionPublicada,
-                pCommit=oCommitFetch,
+                pCommit=oPrevio.get("commit") or "",
             )
         return {
             "actualizado": False,
             "motivo": "al_dia",
-            "version": oVersionPublicada,
+            "version": oVersionPublicada or oVersionLocal,
             "auto_actualizar": oAutoActualizar,
-            "commit": oCommitFetch or oPrevio.get("commit"),
+            "commit": oPrevio.get("commit"),
         }
 
     oTuplaLocal = NormalizarVersion(oVersionLocal or "")
@@ -571,20 +572,21 @@ def VerificarYActualizarSiAplica(
             "motivo": "al_dia",
             "version": oVersionLocal,
             "auto_actualizar": oAutoActualizar,
-            "commit": oPrevio.get("head") or oCommitEstado,
+            "commit": oPrevio.get("head"),
         }
 
-    oDetalleVersion = (
-        f"Publicada: v{oVersionPublicada}\nInstalada: v{oVersionLocal or '?'}"
+    oEtiqueta = (
+        f"v{oVersionPublicada}"
         if oVersionPublicada
-        else "Hay cambios en el repositorio remoto."
+        else "nuevos commits"
     )
+    oDetalleVersion = _TextoDetalleCambioRemoto(oPrevio, oVersionPublicada, oVersionLocal)
     oMensaje = (
-        f"Hay una nueva versión de Herramientas DIAN (v{oVersionPublicada or oVersion}).\n\n"
+        f"Hay cambios en Herramientas DIAN en GitHub ({oEtiqueta}).\n\n"
         f"{oDetalleVersion}\n\n"
         "¿Descargar e instalar ahora?\n"
-        f"Se sincronizará el proyecto con GitHub (origin/{oBranch}).\n"
-        "Se actualizará todo el proyecto desde GitHub excepto tu base local App/DB/TercerosDIAN.db."
+        f"Se sincronizará el proyecto con origin/{oBranch}.\n"
+        "Se actualizará todo desde GitHub excepto tu base local App/DB/TercerosDIAN.db."
     )
     if pForzarPregunta:
         oTitulo = "Nueva versión disponible"
@@ -593,7 +595,11 @@ def VerificarYActualizarSiAplica(
         else:
             oAcepta = PreguntarConsola(oMensaje)
         if not oAcepta:
-            return {"actualizado": False, "motivo": "cancelado", "version": oVersion}
+            return {
+                "actualizado": False,
+                "motivo": "cancelado",
+                "version": oVersionPublicada or oVersionLocal,
+            }
 
     try:
         oSync = SincronizarConGit(
@@ -609,24 +615,28 @@ def VerificarYActualizarSiAplica(
             "actualizado": False,
             "motivo": "error_git",
             "error": str(oError),
-            "version": oVersion,
+            "version": oVersionPublicada or oVersionLocal,
         }
 
     if not oSync.get("cambio"):
-        GuardarEstadoLocal(oDirectorioPs, pVersion=oVersionPublicada, pCommit=oSync.get("commit", ""))
-        GuardarVersionClickOnce(pDirectorioRaiz, oVersionPublicada)
+        oVerFinal = oVersionPublicada or oVersionLocal
+        GuardarEstadoLocal(oDirectorioPs, pVersion=oVerFinal, pCommit=oSync.get("commit", ""))
+        if oVersionPublicada:
+            GuardarVersionClickOnce(pDirectorioRaiz, oVersionPublicada)
         return {
             "actualizado": False,
             "motivo": "al_dia",
-            "version": oVersionPublicada,
+            "version": oVerFinal,
             "auto_actualizar": oAutoActualizar,
         }
 
-    GuardarEstadoLocal(oDirectorioPs, pVersion=oVersionPublicada, pCommit=oSync.get("commit", ""))
-    GuardarVersionClickOnce(pDirectorioRaiz, oVersionPublicada)
+    oVerFinal = oVersionPublicada or oVersionLocal
+    GuardarEstadoLocal(oDirectorioPs, pVersion=oVerFinal, pCommit=oSync.get("commit", ""))
+    if oVersionPublicada:
+        GuardarVersionClickOnce(pDirectorioRaiz, oVersionPublicada)
     return {
         "actualizado": True,
-        "version": oVersionPublicada,
+        "version": oVerFinal,
         "commit": oSync.get("commit"),
         "auto_actualizar": oAutoActualizar,
     }
@@ -655,19 +665,8 @@ def InformarResultadoActualizacion(pResultado):
     if oMotivo == "sin_url_repo":
         print("Falta DIAN_GIT_REPO_URL en .env.", file=sys.stderr)
         return
-    if oMotivo == "sin_check_for_updates_remoto":
-        print(
-            f"No está {oNombreArchivoActualizaciones} en el commit remoto (git show FETCH_HEAD).",
-            file=sys.stderr,
-        )
-        return
     if oMotivo == "sin_git":
         print("Git no está disponible. Ejecuta Check.bat para instalarlo.", file=sys.stderr)
-        return
-    if oMotivo == "sin_senal_update":
-        print(
-            f"En origin, {oNombreArchivoActualizaciones} no trae una versión publicada (ej. v1.0.1).",
-        )
         return
     if oMotivo == "cancelado":
         print("Actualización cancelada.")
