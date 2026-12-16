@@ -14,18 +14,15 @@ _oPendienteContacto = None
 _oDialogoContactoAbierto = False
 _oExcepthookInstalado = False
 
-
 def RegistrarVentanaIncidentes(pVentana):
     global _oVentanaPrincipal
     _oVentanaPrincipal = pVentana
-
 
 def _LeerConfigReporte(pDirectorioRaiz, pDirectorioApp):
     oEnv = ConfigEnv.leer_proyecto(pDirectorioRaiz, pDirectorioApp)
     oUrl = (oEnv.get(ConfigEnv.CLAVE_REPORTE_ERRORES_URL) or "").strip()
     oToken = (oEnv.get(ConfigEnv.CLAVE_REPORTE_ERRORES_TOKEN) or "").strip()
     return oUrl, oToken
-
 
 def _VersionInstaladaCorta(pDirectorioRaiz, pDirectorioPs):
     try:
@@ -36,7 +33,6 @@ def _VersionInstaladaCorta(pDirectorioRaiz, pDirectorioPs):
         return (actualizacion.VersionInstaladaLocal(pDirectorioRaiz, pDirectorioPs) or "").strip()
     except Exception:
         return ""
-
 
 def _EnviarReporte(pUrl, pToken, pPayload):
     try:
@@ -56,7 +52,6 @@ def _EnviarReporte(pUrl, pToken, pPayload):
     except Exception:
         pass
 
-
 def _PayloadBase(pDirectorioRaiz, pDirectorioApp, pDirectorioPs, pOrigen, pMensaje, pWhatsapp=""):
     try:
         oHost = socket.gethostname()
@@ -72,7 +67,6 @@ def _PayloadBase(pDirectorioRaiz, pDirectorioApp, pDirectorioPs, pOrigen, pMensa
     if pWhatsapp:
         oPayload["contacto_whatsapp"] = pWhatsapp
     return oPayload
-
 
 def EncolarReporteErrorRemoto(
     pMensaje,
@@ -104,7 +98,6 @@ def EncolarReporteErrorRemoto(
 
     threading.Thread(target=_Tarea, daemon=True).start()
 
-
 def _NormalizarWhatsapp(pTexto):
     oTexto = (pTexto or "").strip()
     if not oTexto:
@@ -118,20 +111,17 @@ def _NormalizarWhatsapp(pTexto):
         return ""
     return oDigitos
 
-
 def _EnlaceWaMe(pDigitos):
     oDigitos = _NormalizarWhatsapp(pDigitos)
     if not oDigitos:
         return ""
     return f"https://wa.me/{oDigitos}"
 
-
 def _ResumenCorto(pMensaje):
     oLinea = ((pMensaje or "").strip().splitlines() or [""])[0]
     if len(oLinea) > 160:
         return oLinea[:159] + "…"
     return oLinea
-
 
 def MarcarPreguntaContactoPendiente(pMensaje, pOrigen=""):
     global _oPendienteContacto
@@ -140,7 +130,6 @@ def MarcarPreguntaContactoPendiente(pMensaje, pOrigen=""):
         "resumen": _ResumenCorto(pMensaje),
     }
 
-
 def _VentanaPrincipalViva():
     try:
         if _oVentanaPrincipal is not None and _oVentanaPrincipal.winfo_exists():
@@ -148,7 +137,6 @@ def _VentanaPrincipalViva():
     except Exception:
         pass
     return None
-
 
 def _PreguntarContactoConsola(pOrigen, pResumen):
     try:
@@ -169,7 +157,6 @@ def _PreguntarContactoConsola(pOrigen, pResumen):
     if not oTexto:
         return
     return _NormalizarWhatsapp(oTexto)
-
 
 def _MostrarDialogoContactoTk(pVentana, pOrigen, pResumen, pDirectorioRaiz, pDirectorioApp, pDirectorioPs):
     import tkinter as tk
@@ -248,7 +235,6 @@ def _MostrarDialogoContactoTk(pVentana, pOrigen, pResumen, pDirectorioRaiz, pDir
     oY = pVentana.winfo_rooty() + max(0, (pVentana.winfo_height() - oDlg.winfo_reqheight()) // 2)
     oDlg.geometry(f"+{oX}+{oY}")
 
-
 def ProcesarPreguntaContactoPendiente(pDirectorioRaiz, pDirectorioApp, pDirectorioPs):
     global _oPendienteContacto
 
@@ -298,7 +284,6 @@ def ProcesarPreguntaContactoPendiente(pDirectorioRaiz, pDirectorioApp, pDirector
             pDirectorioPs=pDirectorioPs,
             pContactoWhatsapp=oWhatsapp,
         )
-
 
 def InstalarCapturaExcepcionesGlobales(pCallbackRegistrar, pCallbackContacto=None):
     global _oExcepthookInstalado

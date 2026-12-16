@@ -14,9 +14,13 @@ oRutasPreservarEnCliente = (
     "CheckForUpdates.txt",
 )
 oArchivosSoloDesarrollo = ("Publicar-Main.bat",)
-
+oNombreEstadoLocal = "version_local.json"
+oNombreArchivoActualizaciones = "CheckForUpdates.txt"
+oPrefijoComandoUpdate = "UPDATE"
+oPrefijoComandoOk = "OK"
 
 # Función para quitar archivos del repo que no deben quedar en instalaciones cliente
+
 def EliminarArchivosSoloDesarrollo(pRaiz):
     oRaiz = Path(pRaiz).resolve()
     for oNombre in oArchivosSoloDesarrollo:
@@ -27,20 +31,18 @@ def EliminarArchivosSoloDesarrollo(pRaiz):
             except OSError:
                 pass
 
-
 # Función para la carpeta App/PS (scripts PowerShell y .cmd del instalador)
+
 def DirectorioPs(pDirectorioRaiz):
     return Path(pDirectorioRaiz).resolve() / "App" / "PS"
-oNombreEstadoLocal = "version_local.json"
-oNombreArchivoActualizaciones = "CheckForUpdates.txt"
-oPrefijoComandoUpdate = "UPDATE"
-oPrefijoComandoOk = "OK"
+
+# Función para separador de ruta según el sistema operativo
 
 def os_sep():
     return "\\" if sys.platform == "win32" else "/"
 
-
 # Función para cargar estado de la última versión aplicada
+
 def CargarEstadoLocal(pDirectorioApp):
     oRuta = pDirectorioApp / oNombreEstadoLocal
     if not oRuta.is_file():
@@ -51,6 +53,7 @@ def CargarEstadoLocal(pDirectorioApp):
         return {}
 
 # Función para guardar el estado tras una actualización correcta
+
 def GuardarEstadoLocal(pDirectorioApp, pVersion="", pCommit=""):
     oRuta = pDirectorioApp / oNombreEstadoLocal
     oDatos = {
@@ -60,6 +63,7 @@ def GuardarEstadoLocal(pDirectorioApp, pVersion="", pCommit=""):
     oRuta.write_text(json.dumps(oDatos, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 # Función para quitar el prefijo «v» de una etiqueta de versión
+
 def _VersionSinPrefijo(pTexto):
     oTexto = (pTexto or "").strip()
     if oTexto.lower().startswith("v"):
@@ -67,6 +71,7 @@ def _VersionSinPrefijo(pTexto):
     return oTexto
 
 # Función para convertir una versión en tupla comparable (1.0.2 → (1, 0, 2))
+
 def NormalizarVersion(pTexto):
     oLimpio = _VersionSinPrefijo(pTexto)
     if not oLimpio:
@@ -81,6 +86,7 @@ def NormalizarVersion(pTexto):
     return tuple(oPartes)
 
 # Función para parsear una línea clickonce «COMANDO|vversión»
+
 def ParsearLineaClickOnce(pLinea):
     oLinea = (pLinea or "").strip()
     if not oLinea or oLinea.startswith("#"):
@@ -95,6 +101,7 @@ def ParsearLineaClickOnce(pLinea):
     return oComando, oVersion or None
 
 # Función para leer el primer comando|versión válido de un texto clickonce
+
 def ParsearTextoClickOnce(pTexto):
     for oLinea in (pTexto or "").splitlines():
         oComando, oVersion = ParsearLineaClickOnce(oLinea)
@@ -103,18 +110,17 @@ def ParsearTextoClickOnce(pTexto):
     return None, None
 
 # Función para leer un archivo del árbol que acaba de traer git fetch (sin HTTP)
+
 def LeerTextoArchivoEnGit(pGit, pRaiz, pRevision, pRutaEnRepo):
     oCode, oTexto, _ = EjecutarGit(pGit, ["show", f"{pRevision}:{pRutaEnRepo}"], pRaiz)
     if oCode != 0:
         return None
     return oTexto
 
-
 def _QuitarBomTexto(pTexto):
     if not pTexto:
         return pTexto
     return pTexto.lstrip("\ufeff")
-
 
 def _VersionDesdeLineaSimple(pLinea):
     oLinea = _QuitarBomTexto((pLinea or "").strip())
@@ -125,7 +131,6 @@ def _VersionDesdeLineaSimple(pLinea):
     if all(oCar.isdigit() or oCar == "." for oCar in oLinea):
         return oLinea
     return None
-
 
 def LeerVersionPublicadaRemota(pTexto):
     """Versión publicada en GitHub: v1.0.1 (o legacy UPDATE|v1.0.1)."""
@@ -152,7 +157,6 @@ def LeerVersionPublicadaRemota(pTexto):
             return oDesdeLinea
     return None
 
-
 def LeerSenalActualizacionRemota(pTexto):
     oVersion = LeerVersionPublicadaRemota(pTexto)
     if oVersion:
@@ -160,11 +164,12 @@ def LeerSenalActualizacionRemota(pTexto):
     return False, None
 
 # Función para la ruta del archivo local CheckForUpdates.txt
+
 def RutaArchivoActualizacionesLocal(pDirectorioRaiz):
     return Path(pDirectorioRaiz).resolve() / oNombreArchivoActualizaciones
 
-
 # Función para leer CheckForUpdates.txt local (SI = instalar sin preguntar; versión instalada)
+
 def LeerConfigClickOnce(pDirectorioRaiz):
     oRuta = RutaArchivoActualizacionesLocal(pDirectorioRaiz)
     if not oRuta.is_file():
@@ -197,6 +202,7 @@ def LeerConfigClickOnce(pDirectorioRaiz):
     return oAuto, oVersion or None
 
 # Función para leer la versión instalada (local clickonce o version_local.json)
+
 def VersionInstaladaLocal(pDirectorioRaiz, pDirectorioApp):
     _, oVersionClick = LeerConfigClickOnce(pDirectorioRaiz)
     if oVersionClick:
@@ -208,6 +214,7 @@ def VersionInstaladaLocal(pDirectorioRaiz, pDirectorioApp):
     return None
 
 # Función para guardar en CheckForUpdates.txt local la versión tras actualizar (conserva SI si existía)
+
 def GuardarVersionClickOnce(pDirectorioRaiz, pVersion):
     oRuta = RutaArchivoActualizacionesLocal(pDirectorioRaiz)
     oAuto, _ = LeerConfigClickOnce(pDirectorioRaiz)
@@ -224,11 +231,13 @@ def GuardarVersionClickOnce(pDirectorioRaiz, pVersion):
         pass
 
 # Función para preguntar actualización en consola
+
 def PreguntarConsola(pTexto):
     oR = input(f"{pTexto} (s/n): ").strip().lower()
     return oR in ("s", "si", "sí", "y", "yes")
 
 # Función para preguntar actualización con ventana (si hay tkinter)
+
 def PreguntarVentana(pTexto, pTitulo="Actualización disponible", pParent=None):
     try:
         import tkinter as tk
@@ -256,6 +265,7 @@ def PreguntarVentana(pTexto, pTitulo="Actualización disponible", pParent=None):
         return PreguntarConsola(pTexto)
 
 # Función para localizar git.exe (asegurar_git.cmd o PATH)
+
 def ResolverGitExe(pDirectorioRaiz):
     oCmd = DirectorioPs(pDirectorioRaiz) / oNombreCmdGit
     if oCmd.is_file():
@@ -271,8 +281,8 @@ def ResolverGitExe(pDirectorioRaiz):
     oDesdePath = shutil.which("git")
     return oDesdePath
 
-
 # Función para ejecutar git y devolver (código, stdout, stderr)
+
 def EjecutarGit(pEjecutable, pArgumentos, pDirectorio, pTimeout=180):
     oComando = [pEjecutable, *pArgumentos]
     oFlags = {}
@@ -290,15 +300,15 @@ def EjecutarGit(pEjecutable, pArgumentos, pDirectorio, pTimeout=180):
     )
     return oProc.returncode, (oProc.stdout or "").strip(), (oProc.stderr or "").strip()
 
-
 # Función para leer repo HTTPS y rama desde .env
+
 def RepoYBranchDesdeConfig(pEnv):
     oRepo = (pEnv.get(oClaveRepoUrl) or "").strip().rstrip("/")
     oBranch = (pEnv.get(oClaveGitBranch) or "").strip() or "main"
     return oRepo, oBranch
 
-
 # Función para asegurar remote origin apuntando al repo publicado
+
 def AsegurarRemoteGit(pGit, pRaiz, pRepoUrl):
     oCode, oUrl, _ = EjecutarGit(pGit, ["remote", "get-url", "origin"], pRaiz)
     if oCode != 0:
@@ -307,8 +317,8 @@ def AsegurarRemoteGit(pGit, pRaiz, pRepoUrl):
         return EjecutarGit(pGit, ["remote", "set-url", "origin", pRepoUrl], pRaiz)[0]
     return 0
 
-
 # Función para copiar a temporal preferencias locales antes de git reset
+
 def RespaldarArchivosCliente(pRaiz):
     oRespaldos = {}
     for oRel in oRutasPreservarEnCliente:
@@ -321,8 +331,8 @@ def RespaldarArchivosCliente(pRaiz):
         oRespaldos[oRel] = oRutaTmp
     return oRespaldos
 
-
 # Función para devolver al disco los respaldos tras un git reset
+
 def RestaurarArchivosCliente(pRaiz, pRespaldos):
     for oRel, oTemporal in pRespaldos.items():
         if not oTemporal.is_file():
@@ -335,8 +345,8 @@ def RestaurarArchivosCliente(pRaiz, pRespaldos):
         except OSError:
             pass
 
-
 # Función para git fetch y comparar HEAD con el remoto
+
 def EjecutarFetchRemoto(pRaiz, pRepoUrl, pBranch, pGit):
     if not pGit:
         raise RuntimeError("Git no está instalado ni configurado (ejecuta Check.bat).")
@@ -372,8 +382,8 @@ def EjecutarFetchRemoto(pRaiz, pRepoUrl, pBranch, pGit):
         "head": oHead,
     }
 
-
 # Función para alinear el árbol de trabajo con el remoto (conserva CheckForUpdates.txt local)
+
 def SincronizarConGit(pRaiz, pRepoUrl, pBranch, pGit, pAplicarCambios):
     oFetchInfo = EjecutarFetchRemoto(pRaiz, pRepoUrl, pBranch, pGit)
     oFetch = oFetchInfo["commit"]
@@ -404,8 +414,8 @@ def SincronizarConGit(pRaiz, pRepoUrl, pBranch, pGit, pAplicarCambios):
         oCommit = oFetch
     return {"cambio": True, "commit": oCommit}
 
-
 # Función para la primera descarga (o alinear carpeta sin .git) sin exigir UPDATE| en CheckForUpdates.txt
+
 def InstalarDesdeGitRemoto(
     pDirectorioRaiz,
     pUsarVentana=False,
@@ -475,8 +485,8 @@ def InstalarDesdeGitRemoto(
         "instalacion": True,
     }
 
-
 # Función principal: git fetch + CheckForUpdates.txt del remoto + sincronización
+
 def VerificarYActualizarSiAplica(
     pDirectorioRaiz,
     pUsarVentana=False,
@@ -617,6 +627,7 @@ def VerificarYActualizarSiAplica(
     }
 
 # Función para informar resultado en consola con colores simples
+
 def InformarResultadoActualizacion(pResultado):
     oMotivo = pResultado.get("motivo", "")
     if pResultado.get("actualizado"):

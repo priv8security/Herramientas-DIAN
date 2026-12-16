@@ -26,12 +26,10 @@ _oPatronNegritaHtml = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 
-
 def _QuitarBomTexto(pTexto):
     if not pTexto:
         return pTexto
     return pTexto.lstrip("\ufeff")
-
 
 def _RepararUtf8LeidoComoLatin1(pTexto):
     """Corrige mojibake típico (Â¿, EscrÃ­beme) cuando UTF-8 se interpretó como Latin-1."""
@@ -42,14 +40,12 @@ def _RepararUtf8LeidoComoLatin1(pTexto):
     except (UnicodeEncodeError, UnicodeDecodeError):
         return pTexto
 
-
 def _PrepararTextoBannerVisible(pTexto):
     if pTexto is None:
         return ""
     oTexto = _RepararUtf8LeidoComoLatin1(str(pTexto))
     oTexto = html.unescape(oTexto)
     return oTexto.replace("\xa0", " ")
-
 
 def _LineasUtilesBanner(pTexto):
     oLineas = []
@@ -60,7 +56,6 @@ def _LineasUtilesBanner(pTexto):
         oLineas.append(oLimpia)
     return oLineas
 
-
 def _PareceContenidoHtml(pCuerpo):
     return bool(
         re.search(r"<\s*a\b", pCuerpo, re.IGNORECASE)
@@ -69,14 +64,12 @@ def _PareceContenidoHtml(pCuerpo):
         or re.search(r"<\s*(?:b|strong)\b", pCuerpo, re.IGNORECASE)
     )
 
-
 def _SimplificarHtmlBanner(pHtml):
     oHtml = pHtml or ""
     oHtml = re.sub(r"<br\s*/?>", "\n", oHtml, flags=re.IGNORECASE)
     oHtml = re.sub(r"</?p\s*>", "", oHtml, flags=re.IGNORECASE)
     oHtml = re.sub(r"</?div\s*>", "", oHtml, flags=re.IGNORECASE)
     return oHtml.strip()
-
 
 def NormalizarContenidoBanner(pTexto):
     oTexto = _PrepararTextoBannerVisible(_QuitarBomTexto(pTexto or ""))
@@ -90,7 +83,6 @@ def NormalizarContenidoBanner(pTexto):
     oPlano = " ".join(oLineas).strip()
     return {"modo": "texto", "texto": oPlano} if oPlano else None
 
-
 def TextoDesdeContenidoBanner(pTexto):
     oDatos = NormalizarContenidoBanner(pTexto)
     if not oDatos:
@@ -98,7 +90,6 @@ def TextoDesdeContenidoBanner(pTexto):
     if oDatos["modo"] == "texto":
         return oDatos["texto"]
     return _TextoPlanoDesdeHtml(oDatos["html"])
-
 
 def _TextoPlanoDesdeHtml(pHtml):
     oPartes = []
@@ -110,10 +101,8 @@ def _TextoPlanoDesdeHtml(pHtml):
                 oPartes.append(oSub[1])
     return "".join(oPartes).strip()
 
-
 def _QuitarEtiquetasSueltas(pTexto):
     return re.sub(r"<[^>]+>", "", pTexto or "")
-
 
 def _TextoPlanoRecortado(pTexto, pRecortarIzquierda=False, pRecortarDerecha=False):
     oTexto = _PrepararTextoBannerVisible(_QuitarEtiquetasSueltas(pTexto))
@@ -123,12 +112,10 @@ def _TextoPlanoRecortado(pTexto, pRecortarIzquierda=False, pRecortarDerecha=Fals
         oTexto = oTexto.rstrip()
     return oTexto
 
-
 def _EsMatchEnlace(pMatch):
     if not pMatch:
         return False
     return pMatch.group(0).lstrip().lower().startswith("<a")
-
 
 def _TokensDesdeHtml(pHtml, pEnNegrita=False):
     oHtml = _SimplificarHtmlBanner(pHtml)
@@ -182,11 +169,9 @@ def _TokensDesdeHtml(pHtml, pEnNegrita=False):
 
     return oSalida
 
-
 def UrlMensajeDonacion(pDirectorioRaiz, pDirectorioApp=None):
     oEnv = ConfigEnv.leer_proyecto(pDirectorioRaiz, pDirectorioApp)
     return (oEnv.get(ConfigEnv.CLAVE_MENSAJE_DONACION_URL) or "").strip()
-
 
 def _UrlPeticionSinCache(pUrl):
     oUrl = (pUrl or "").strip()
@@ -207,7 +192,6 @@ def _UrlPeticionSinCache(pUrl):
         )
     )
 
-
 def _TextoDesdeRespuestaHttp(oResponse):
     oBytes = oResponse.content or b""
     if not oBytes:
@@ -221,7 +205,6 @@ def _TextoDesdeRespuestaHttp(oResponse):
         except UnicodeDecodeError:
             continue
     return _PrepararTextoBannerVisible(oBytes.decode("utf-8", errors="replace"))
-
 
 def ObtenerBannerRemoto(pDirectorioRaiz, pDirectorioApp=None, pTimeout=12, pReintentos=4):
     oUrl = UrlMensajeDonacion(pDirectorioRaiz, pDirectorioApp)
@@ -245,9 +228,7 @@ def ObtenerBannerRemoto(pDirectorioRaiz, pDirectorioApp=None, pTimeout=12, pRein
                 time.sleep(0.4 * (oIntento + 1))
     return None
 
-
 _oCargasBannerPorVentana = {}
-
 
 def ProgramarCargaBannerConReintentos(
     pVentana,
@@ -332,7 +313,6 @@ def ProgramarCargaBannerConReintentos(
     _oCargasBannerPorVentana[oClave] = oEstado
     pVentana.after(50, _IniciarDescarga)
 
-
 def _AbrirEnlaceSeguro(pUrl):
     oUrl = (pUrl or "").strip()
     if not oUrl:
@@ -343,7 +323,6 @@ def _AbrirEnlaceSeguro(pUrl):
         webbrowser.open(oUrl)
     except OSError:
         pass
-
 
 def AplicarContenidoBannerEnTextoTk(pWidget, pContenido, pAnchoPixeles=None):
     import tkinter as tk
@@ -363,7 +342,6 @@ def AplicarContenidoBannerEnTextoTk(pWidget, pContenido, pAnchoPixeles=None):
         )
     except Exception:
         return False
-
 
 def _AplicarContenidoBannerEnTextoTkInterno(pWidget, pContenido, pAnchoPixeles=None):
     import tkinter as tk
@@ -463,7 +441,6 @@ def _AplicarContenidoBannerEnTextoTkInterno(pWidget, pContenido, pAnchoPixeles=N
     oLineas = int(pWidget.index("end-1c").split(".")[0])
     pWidget.configure(height=max(1, min(oLineas, 6)))
     return True
-
 
 def BloquearEdicionTextoBanner(pWidget):
     import tkinter as tk

@@ -1,7 +1,6 @@
 """Salida en consola Windows (colores ANSI)."""
 import sys
 
-
 def HabilitarColorConsola():
     if sys.platform != "win32":
         return
@@ -16,14 +15,11 @@ def HabilitarColorConsola():
     except (AttributeError, OSError, ValueError):
         pass
 
-
 def ImprimirRojo(p_texto):
     print(f"\033[91m{p_texto}\033[0m")
 
-
 def ImprimirVerde(p_texto):
     print(f"\033[92m{p_texto}\033[0m")
-
 
 def ImprimirAmarillo(p_texto):
     print(f"\033[93m{p_texto}\033[0m")
