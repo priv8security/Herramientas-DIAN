@@ -2118,68 +2118,6 @@ def MostrarMenuGui():
         CargarCuadroNitsDesdeArchivo()
         AnexarLog(f"Contenido borrado. Archivo actualizado: {oArchivoNits}")
 
-    def AccionConsultarNitEnBd():
-        oNit = simpledialog.askstring(
-            "Consultar en base de datos",
-            "NIT (solo dígitos):",
-            parent=oVentana,
-        )
-        if not oNit or not str(oNit).strip():
-            return
-        oNit = str(oNit).strip()
-        AnexarLog(f"--- Consulta en BD: {oNit} ---")
-        oInfo = ConsultarEstadoTerceroEnBd(oNit)
-        oTexto = FormatearTextoEstadoBd(oInfo)
-        AnexarLog(oTexto.replace("\n\n", "\n"))
-        messagebox.showinfo("Registro en base de datos", oTexto, parent=oVentana)
-
-    def AccionEliminarNitDeBd():
-        oNit = simpledialog.askstring(
-            "Eliminar de la base de datos",
-            "NIT a eliminar (podrás consultar la DIAN de nuevo):",
-            parent=oVentana,
-        )
-        if not oNit or not str(oNit).strip():
-            return
-        oNit = str(oNit).strip()
-        if not messagebox.askyesno(
-            "Confirmar eliminación",
-            f"¿Eliminar de TercerosDIAN.db el NIT {oNit}?\n\n"
-            "Las fórmulas en Excel volverán a consultar la DIAN para ese NIT.",
-            parent=oVentana,
-        ):
-            return
-        try:
-            oResultado = EliminarTerceroDeBd(oNit)
-        except ValueError as oError:
-            messagebox.showerror("NIT inválido", str(oError), parent=oVentana)
-            return
-        if oResultado["filas_eliminadas"] == 0:
-            oMensaje = f"No había registros en la BD para {oNit}."
-        else:
-            oMensaje = (
-                f"Se eliminaron {oResultado['filas_eliminadas']} registro(s).\n"
-                f"NIT base: {oResultado['nit_base']}"
-            )
-        AnexarLog(f"--- Eliminar de BD: {oNit} — {oMensaje} ---")
-        messagebox.showinfo("Base de datos", oMensaje, parent=oVentana)
-        oCallbacksBd["refrescar"]()
-
-    oMenuBarra = tk.Menu(oVentana)
-    oMenuBd = tk.Menu(oMenuBarra, tearoff=0)
-    oMenuBd.add_command(
-        label="Consultar NIT en la base de datos",
-        command=AccionConsultarNitEnBd,
-    )
-    oMenuBd.add_command(
-        label="Eliminar NIT de la base de datos",
-        command=AccionEliminarNitDeBd,
-    )
-    oMenuBd.add_separator()
-    oMenuBd.add_command(label="Reconsultar DB", command=AccionReconsultarDb)
-    oMenuBarra.add_cascade(label="Base de datos", menu=oMenuBd)
-    oVentana.config(menu=oMenuBarra)
-
     oMarcoBotones = tk.Frame(oTabConsulta)
     oMarcoBotones.pack(fill=tk.X)
 
@@ -2665,12 +2603,6 @@ def MostrarMenuGui():
 
     oNotebook.bind("<<NotebookTabChanged>>", _AlCambiarPestanaBd)
     RefrescarTablaBd()
-
-    oMenuBd.insert_command(
-        2,
-        label="Cambiar NIT en la base de datos",
-        command=lambda: AccionEditarNitBd(),
-    )
 
     oVentana.update_idletasks()
 
