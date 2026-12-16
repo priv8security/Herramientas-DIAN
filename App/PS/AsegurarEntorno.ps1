@@ -36,6 +36,7 @@ function Escribir-Aviso {
 function Preguntar-SiNo {
     param([string]$Texto)
     if ($ModoConsola) {
+        Focalizar-VentanaConsola
         $oR = Read-Host "$Texto (s/n)"
         return $oR -match '^[sSyY]'
     }

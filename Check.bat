@@ -35,7 +35,7 @@ if %ERR%==0 goto SalirOk
 echo.
 echo [Check.bat] No se completo. Codigo %ERR%.
 echo Si cancelo UAC, intente de nuevo.
-pause
+call :PausaConsola
 popd
 exit /b %ERR%
 
@@ -78,19 +78,27 @@ echo  [ERROR] Check con problemas. Codigo: %ERR%
 :CheckFin
 echo  -----------------------------------------------
 echo.
-pause
+call :PausaConsola
 popd
 exit /b %ERR%
 
 :FaltaPs1
 echo [ERROR] No se encuentra App\PS\ComprobarEntorno.ps1
 echo         %DIAN_ROOT%
-pause
+call :PausaConsola
 popd
 exit /b 1
 
 :FaltaUac
 echo [ERROR] No se encuentra App\PS\AbrirCheckElevado.ps1
-pause
+call :PausaConsola
 popd
 exit /b 1
+
+:PausaConsola
+if exist "%~dp0App\PS\Pausa-Consola.ps1" (
+    "%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0App\PS\Pausa-Consola.ps1"
+) else (
+    pause
+)
+exit /b 0

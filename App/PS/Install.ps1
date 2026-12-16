@@ -33,23 +33,49 @@ function Ruta-PowerShellWindows {
     return "powershell.exe"
 }
 
-function Maximizar-VentanaConsola {
-    try {
-        if (-not ("DianConsolaMax" -as [type])) {
-            Add-Type @"
+function Asegurar-TipoFocoConsola {
+    if ("DianConsolaFocus" -as [type]) { return }
+    Add-Type @"
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
-public class DianConsolaMax {
+public class DianConsolaFocus {
     [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool AllowSetForegroundWindow(int dwProcessId);
 }
 "@ -ErrorAction Stop
-        }
-        $oHwnd = [DianConsolaMax]::GetConsoleWindow()
-        if ($oHwnd -ne [IntPtr]::Zero) {
-            [void][DianConsolaMax]::ShowWindow($oHwnd, 3)
-        }
+}
+
+function Focalizar-VentanaConsola {
+    try {
+        Asegurar-TipoFocoConsola
+        [void][DianConsolaFocus]::AllowSetForegroundWindow([Diagnostics.Process]::GetCurrentProcess().Id)
+        $oHwnd = [DianConsolaFocus]::GetConsoleWindow()
+        if ($oHwnd -eq [IntPtr]::Zero) { return }
+        [void][DianConsolaFocus]::ShowWindow($oHwnd, 9)
+        Start-Sleep -Milliseconds 80
+        [void][DianConsolaFocus]::SetForegroundWindow($oHwnd)
     } catch { }
+}
+
+function Maximizar-VentanaConsola {
+    try {
+        Asegurar-TipoFocoConsola
+        [void][DianConsolaFocus]::AllowSetForegroundWindow([Diagnostics.Process]::GetCurrentProcess().Id)
+        $oHwnd = [DianConsolaFocus]::GetConsoleWindow()
+        if ($oHwnd -eq [IntPtr]::Zero) { return }
+        [void][DianConsolaFocus]::ShowWindow($oHwnd, 3)
+        Start-Sleep -Milliseconds 80
+        [void][DianConsolaFocus]::SetForegroundWindow($oHwnd)
+    } catch { }
+}
+
+function Pausa-Consola {
+    param([string]$Mensaje = "Pulse Enter para cerrar")
+    Focalizar-VentanaConsola
+    Read-Host $Mensaje
 }
 
 function Ruta-Certutil {
@@ -230,6 +256,7 @@ function Confirmar-InicioInstalacion {
 function Preguntar-SiNo {
     param([string]$Texto)
     if ($ModoConsola) {
+        Focalizar-VentanaConsola
         $oR = Read-Host "$Texto (s/n)"
         return $oR -match '^[sSyY]'
     }
@@ -535,7 +562,7 @@ if ($SoloGit) {
     }
     if ($ModoConsola -and -not $SinPausa) {
         Write-Host ""
-        Read-Host "Pulse Enter para cerrar"
+        Pausa-Consola
     }
     exit $script:oCodigoSalida
 }
@@ -579,7 +606,7 @@ try {
 
 if ($ModoConsola) {
     Write-Host ""
-    Read-Host "Pulse Enter para cerrar"
+    Pausa-Consola
 } elseif ($script:oCodigoSalida -ne 0) {
     Escribir-Aviso "La instalación no se completó. Revise los mensajes en la ventana de PowerShell."
 } elseif (-not $SinConfirmacion) {

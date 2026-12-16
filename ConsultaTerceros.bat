@@ -39,6 +39,10 @@ exit /b 0
 :ModoConsola
 if exist "%SystemRoot%\System32\chcp.com" "%SystemRoot%\System32\chcp.com" 65001 >nul 2>&1
 "%DIAN_PY%" "%SCRIPT%"
-pause
+if exist "%DIAN_ROOT%\App\PS\Pausa-Consola.ps1" (
+    "%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%DIAN_ROOT%\App\PS\Pausa-Consola.ps1"
+) else (
+    pause
+)
 popd
 exit /b 0

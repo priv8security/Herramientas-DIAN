@@ -37,7 +37,7 @@ echo.
 
 if "%DIAN_URL_INSTALL_PS1%"=="" (
     echo [Install.bat] Falta configurar DIAN_URL_INSTALL_PS1.
-    pause
+    call :PausaConsola
     exit /b 1
 )
 
@@ -61,7 +61,7 @@ if "%OK_DL%"=="0" (
 )
 if "%OK_DL%"=="0" (
     echo No se pudo descargar Install.ps1. Revisa antivirus, URL y conexion.
-    pause
+    call :PausaConsola
     exit /b 1
 )
 
@@ -86,6 +86,14 @@ if "%ERR%"=="0" (
 ) else (
     echo [Install.bat] Error en la instalacion. Codigo: %ERR%
     echo Conserva Install.bat e Install.ps1 para reintentar.
-    pause
+    call :PausaConsola
 )
 exit /b %ERR%
+
+:PausaConsola
+if exist "%RAIZ%\App\PS\Pausa-Consola.ps1" (
+    "%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%RAIZ%\App\PS\Pausa-Consola.ps1"
+    exit /b 0
+)
+pause
+exit /b 0
