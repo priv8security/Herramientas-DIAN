@@ -18,7 +18,9 @@ from dian.config_env import ConfigEnv
 from dian.mensaje_banner import (
     AplicarContenidoBannerEnTextoTk,
     BloquearEdicionTextoBanner,
+    ObtenerBannerRemoto,
     ProgramarCargaBannerConReintentos,
+    ReiniciarProgramacionBanner,
 )
 from dian.consola import (
     HabilitarColorConsola,
@@ -1791,7 +1793,6 @@ def MostrarMenuGui():
     BloquearEdicionTextoBanner(oTextoDonacion)
 
     oMarco = tk.Frame(oVentana, padx=12, pady=12)
-    oMarco.pack(fill=tk.BOTH, expand=True)
 
     oNotebook = ttk.Notebook(oMarco)
     oNotebook.pack(fill=tk.BOTH, expand=True)
@@ -1806,13 +1807,41 @@ def MostrarMenuGui():
         return max(320, int(oVentana.winfo_width() or oAnchoVentana) - 28)
 
     oContenidoBannerActivo = {"datos": None}
+    oPendienteBanner = {"datos": None, "after_id": None}
 
-    def _MostrarBannerSiHayContenido(pContenido):
+    def _VentanaListaParaBanner():
+        try:
+            if oVentana.state() == "withdrawn":
+                return False
+        except tk.TclError:
+            return False
+        oVentana.update_idletasks()
+        return max(oVentana.winfo_width(), oVentana.winfo_reqwidth(), 200) > 120
+
+    def _BannerPareceVisible():
+        try:
+            return (
+                oMarcoDonacion.winfo_ismapped()
+                and oMarcoDonacion.winfo_height() > 6
+                and oTextoDonacion.winfo_height() > 6
+            )
+        except tk.TclError:
+            return False
+
+    def _PintarBannerEnPantalla(pContenido):
+        if not pContenido:
+            return False
+        if not _VentanaListaParaBanner():
+            oPendienteBanner["datos"] = pContenido
+            return False
         if not AplicarContenidoBannerEnTextoTk(
             oTextoDonacion, pContenido, pAnchoPixeles=_AnchoUtilBanner()
         ):
             return False
         oContenidoBannerActivo["datos"] = pContenido
+        oPendienteBanner["datos"] = None
+        if not oMarco.winfo_ismapped():
+            oMarco.pack(fill=tk.BOTH, expand=True)
         try:
             oMarcoDonacion.pack(side=tk.TOP, fill=tk.X, before=oMarco)
         except tk.TclError:
@@ -1820,7 +1849,27 @@ def MostrarMenuGui():
         oVentana.update_idletasks()
         CentrarVentanaTk(oVentana)
         oMarcoDonacion.lift()
-        return True
+        return _BannerPareceVisible()
+
+    def _ProcesarBannerPendiente():
+        oPendienteBanner["after_id"] = None
+        oDatos = oPendienteBanner.get("datos") or oContenidoBannerActivo.get("datos")
+        if not oDatos:
+            return
+        if _PintarBannerEnPantalla(oDatos):
+            return
+        if oPendienteBanner.get("datos"):
+            oPendienteBanner["after_id"] = oVentana.after(250, _ProcesarBannerPendiente)
+
+    def _MostrarBannerSiHayContenido(pContenido):
+        if not pContenido:
+            return False
+        if _PintarBannerEnPantalla(pContenido):
+            return True
+        oPendienteBanner["datos"] = pContenido
+        if not oPendienteBanner.get("after_id"):
+            oPendienteBanner["after_id"] = oVentana.after(250, _ProcesarBannerPendiente)
+        return False
 
     def _ReajustarBannerAlRedimensionar(_oEvento=None):
         oDatos = oContenidoBannerActivo.get("datos")
@@ -1831,8 +1880,26 @@ def MostrarMenuGui():
                 return
         except tk.TclError:
             return
-        AplicarContenidoBannerEnTextoTk(
-            oTextoDonacion, oDatos, pAnchoPixeles=_AnchoUtilBanner()
+        if _VentanaListaParaBanner():
+            _PintarBannerEnPantalla(oDatos)
+
+    def _AsegurarBannerVisible():
+        if _BannerPareceVisible():
+            return
+        oDatos = oContenidoBannerActivo.get("datos") or oPendienteBanner.get("datos")
+        if oDatos and _PintarBannerEnPantalla(oDatos):
+            return
+        oRemoto = ObtenerBannerRemoto(
+            oDirectorio, oDirectorioApp, pTimeout=10, pReintentos=3
+        )
+        if oRemoto and _PintarBannerEnPantalla(oRemoto):
+            return
+        ReiniciarProgramacionBanner(oVentana)
+        ProgramarCargaBannerConReintentos(
+            oVentana,
+            _MostrarBannerSiHayContenido,
+            oDirectorio,
+            oDirectorioApp,
         )
 
     def _IniciarCargaBannerDonacion():
@@ -1847,12 +1914,12 @@ def MostrarMenuGui():
     oVentana.bind("<Configure>", _ReajustarBannerAlRedimensionar, add="+")
 
     def _ReintentarBannerSiNoVisible():
-        try:
-            if oMarcoDonacion.winfo_ismapped():
-                return
-        except tk.TclError:
-            pass
+        if _BannerPareceVisible():
+            return
+        ReiniciarProgramacionBanner(oVentana)
+        _ProcesarBannerPendiente()
         _IniciarCargaBannerDonacion()
+        oVentana.after(400, _AsegurarBannerVisible)
 
     def _RevisionActualizacionAlInicioGui():
         from tkinter import messagebox
@@ -1876,9 +1943,12 @@ def MostrarMenuGui():
                 parent=oVentana,
             )
             _PreguntarContactoTrasErrorGui()
+        if not oMarco.winfo_ismapped():
+            oMarco.pack(fill=tk.BOTH, expand=True)
         CentrarVentanaTk(oVentana)
         oVentana.deiconify()
         EnfocarVentanaTk(oVentana)
+        _ProcesarBannerPendiente()
         _ReintentarBannerSiNoVisible()
 
     oTitulo = tk.Label(oTabConsulta, text="Herramientas DIAN — Consulta terceros", font=("Segoe UI", 12, "bold"))
@@ -2929,10 +2999,14 @@ def MostrarMenuGui():
 
     oVentana.update_idletasks()
 
+    if not oMarco.winfo_ismapped():
+        oMarco.pack(fill=tk.BOTH, expand=True)
+
     oVentana.after(100, _IniciarCargaBannerDonacion)
 
     def _TrasComprobarActualizacion():
-        _ReintentarBannerSiNoVisible()
+        _ProcesarBannerPendiente()
+        _AsegurarBannerVisible()
         CentrarVentanaTk(oVentana)
 
     oVentana.after_idle(_RevisionActualizacionAlInicioGui)

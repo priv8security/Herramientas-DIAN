@@ -230,6 +230,12 @@ def ObtenerBannerRemoto(pDirectorioRaiz, pDirectorioApp=None, pTimeout=12, pRein
 
 _oCargasBannerPorVentana = {}
 
+def ReiniciarProgramacionBanner(pVentana):
+    """Permite volver a descargar si el marco no quedó en pantalla."""
+    if pVentana is None:
+        return
+    _oCargasBannerPorVentana.pop(id(pVentana), None)
+
 def ProgramarCargaBannerConReintentos(
     pVentana,
     pMostrarContenido,
