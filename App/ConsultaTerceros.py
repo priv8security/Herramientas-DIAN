@@ -2270,9 +2270,10 @@ def MostrarMenuGui():
         "razon_social": 220,
         "estado": 88,
         "fecha_modificacion": 128,
-        "acciones": 92,
+        "acciones": 108,
     }
     oMarcosBotonesAccionesBd = []
+    oIndiceColAccionesTreeBd = f"#{len(oColsBdDatos) + 1}"
     oEstiloTreeBd = ttk.Style(oVentana)
     oEstiloTreeBd.configure("Bd.Treeview", rowheight=26, font=("Segoe UI", 9))
     oEstiloTreeBd.configure("Bd.Treeview.Heading", font=("Segoe UI", 9, "bold"))
@@ -2408,14 +2409,16 @@ def MostrarMenuGui():
         oInicioIdx = (oPagina - 1) * oTamano
         oFinIdx = min(oInicioIdx + oTamano, oTotalFiltradas)
         for oFila in oFiltradas[oInicioIdx:oFinIdx]:
-            oValores = tuple(oFila.get(oC, "") for oC in oColsBdDatos) + ("",)
+            oValores = tuple(oFila.get(oC, "") for oC in oColsBdDatos) + (
+                _TextoVisualAccionesCeldaBd(),
+            )
             oTreeBd.insert("", tk.END, iid=oFila["nit"], values=oValores)
         _ActualizarControlesPaginaBd(oTotalFiltradas)
         try:
             oTreeBd.xview_moveto(0)
         except tk.TclError:
             pass
-        oVentana.after_idle(_SincronizarBotonesAccionesTablaBd)
+        _ProgramarSincronizarBotonesAccionesTablaBd()
 
     def _IrAPaginaBd(pPagina):
         oFiltradas = _FilasFiltradasBd()
@@ -2481,6 +2484,19 @@ def MostrarMenuGui():
         )
     oTreeBd.heading(oColAccionesBd, text=oEtiquetasColsBd[oColAccionesBd])
 
+    def _TextoVisualAccionesCeldaBd():
+        from dian.fuentes_gui import CaracterIconoGui
+
+        oFallback = {"editar": "✎", "reconsultar": "⟳", "borrar": "✕"}
+        if oFuenteIconosGui:
+            oPartes = [
+                CaracterIconoGui(oClave) or oFallback[oClave]
+                for oClave in ("editar", "reconsultar", "borrar")
+            ]
+        else:
+            oPartes = [oFallback["editar"], oFallback["reconsultar"], oFallback["borrar"]]
+        return "  ".join(oPartes)
+
     def _DestruirMarcosAccionesTablaBd():
         for oMarco in oMarcosBotonesAccionesBd:
             try:
@@ -2496,12 +2512,26 @@ def MostrarMenuGui():
                 return oColor
         except tk.TclError:
             pass
-        return oTreeBd.cget("background")
+        try:
+            return oTreeBd.cget("background")
+        except tk.TclError:
+            return "#ffffff"
+
+    def _BboxCeldaAccionesBd(pItem):
+        for oClave in (oColAccionesBd, oIndiceColAccionesTreeBd):
+            try:
+                oBbox = oTreeBd.bbox(pItem, oClave)
+            except tk.TclError:
+                oBbox = None
+            if oBbox:
+                return oBbox
+        return None
 
     def _BotonIconoAccionFilaBd(pMarco, pClaveIcono, pComando):
         from dian.fuentes_gui import CaracterIconoGui, ColorIconoGui
 
         oFallback = {"editar": "✎", "reconsultar": "⟳", "borrar": "✕"}
+        oBg = _FondoTreeBd()
         if oFuenteIconosGui:
             oTexto = CaracterIconoGui(pClaveIcono) or oFallback.get(pClaveIcono, "?")
             oFg = ColorIconoGui(pClaveIcono)
@@ -2512,33 +2542,44 @@ def MostrarMenuGui():
                 pClaveIcono, "#333333"
             )
             oFuente = ("Segoe UI Symbol", 10)
-        oBtn = tk.Label(
+        oBtn = tk.Button(
             pMarco,
             text=oTexto,
             font=oFuente,
             fg=oFg,
-            bg=_FondoTreeBd(),
-            cursor="hand2",
-            padx=4,
+            bg=oBg,
+            activebackground=oBg,
+            relief=tk.RAISED,
+            bd=1,
+            padx=3,
             pady=0,
+            cursor="hand2",
+            command=pComando,
         )
-        oBtn.pack(side=tk.LEFT, expand=True)
-        oBtn.bind(
-            "<Button-1>",
-            lambda _e, pCmd=pComando: pCmd(),
-        )
+        oBtn.pack(side=tk.LEFT, expand=True, fill=tk.BOTH)
         return oBtn
 
     def _SincronizarBotonesAccionesTablaBd():
         _DestruirMarcosAccionesTablaBd()
+        try:
+            if not oTreeBd.winfo_ismapped():
+                return
+        except tk.TclError:
+            return
+        oVentana.update_idletasks()
+        oBaseX = oTreeBd.winfo_x()
+        oBaseY = oTreeBd.winfo_y()
+        oCreados = 0
         for oItem in oTreeBd.get_children():
-            oBbox = oTreeBd.bbox(oItem, oColAccionesBd)
+            oBbox = _BboxCeldaAccionesBd(oItem)
             if not oBbox:
                 continue
             oX, oY, oAncho, oAlto = oBbox
             oMarco = tk.Frame(oMarcoTreeBd, bd=0, highlightthickness=0, bg=_FondoTreeBd())
-            oMarco.place(in_=oTreeBd, x=oX, y=oY, width=oAncho, height=oAlto)
+            oMarco.place(x=oBaseX + oX, y=oBaseY + oY, width=oAncho, height=oAlto)
+            oMarco.lift()
             oMarcosBotonesAccionesBd.append(oMarco)
+            oCreados += 1
             _BotonIconoAccionFilaBd(oMarco, "editar", lambda oN=oItem: AccionEditarNitBd(oN))
             _BotonIconoAccionFilaBd(
                 oMarco, "reconsultar", lambda oN=oItem: AccionReconsultarSeleccionBd(oN)
@@ -2546,9 +2587,12 @@ def MostrarMenuGui():
             _BotonIconoAccionFilaBd(
                 oMarco, "borrar", lambda oN=oItem: AccionEliminarSeleccionBd(oN)
             )
+        if oTreeBd.get_children() and oCreados == 0:
+            oVentana.after(120, _SincronizarBotonesAccionesTablaBd)
 
-    def _EncolarSincronizarBotonesAccionesBd():
+    def _ProgramarSincronizarBotonesAccionesTablaBd():
         oVentana.after_idle(_SincronizarBotonesAccionesTablaBd)
+        oVentana.after(80, _SincronizarBotonesAccionesTablaBd)
 
     def RefrescarTablaBd():
         nonlocal oCacheFilasBd
@@ -2749,24 +2793,49 @@ def MostrarMenuGui():
             return
         AccionVerDetalleBd()
 
-    def _AlDesplazarTablaBd(*_oArgs):
-        _EncolarSincronizarBotonesAccionesBd()
-
     def _YviewTablaBd(*pArgs):
         oTreeBd.yview(*pArgs)
-        _EncolarSincronizarBotonesAccionesBd()
+        _ProgramarSincronizarBotonesAccionesTablaBd()
 
     def _XviewTablaBd(*pArgs):
         oTreeBd.xview(*pArgs)
-        _EncolarSincronizarBotonesAccionesBd()
+        _ProgramarSincronizarBotonesAccionesTablaBd()
 
     oScrollYBd.configure(command=_YviewTablaBd)
     oScrollXBd.configure(command=_XviewTablaBd)
     oTreeBd.configure(
-        yscrollcommand=lambda *a: (oScrollYBd.set(*a), _EncolarSincronizarBotonesAccionesBd()),
-        xscrollcommand=lambda *a: (oScrollXBd.set(*a), _EncolarSincronizarBotonesAccionesBd()),
+        yscrollcommand=lambda *a: (oScrollYBd.set(*a), _ProgramarSincronizarBotonesAccionesTablaBd()),
+        xscrollcommand=lambda *a: (oScrollXBd.set(*a), _ProgramarSincronizarBotonesAccionesTablaBd()),
     )
-    oTreeBd.bind("<Configure>", lambda _e: _EncolarSincronizarBotonesAccionesBd())
+    oTreeBd.bind("<Configure>", lambda _e: _ProgramarSincronizarBotonesAccionesTablaBd())
+
+    def _AccionDesdeClicColumnaAccionesBd(oEvento):
+        oFila, oColId = _ColumnaTreeEnEvento(oEvento)
+        if not oFila or oColId != oColAccionesBd:
+            return None
+        oBbox = _BboxCeldaAccionesBd(oFila)
+        if not oBbox:
+            return None
+        oRelX = oEvento.x - oBbox[0]
+        oTercio = max(1, oBbox[2]) / 3
+        oIndice = min(2, max(0, int(oRelX / oTercio)))
+        return oFila, ("editar", "reconsultar", "borrar")[oIndice]
+
+    def _ClickCeldaAccionesBd(oEvento):
+        oRes = _AccionDesdeClicColumnaAccionesBd(oEvento)
+        if not oRes:
+            return
+        oFila, oClave = oRes
+        oTreeBd.selection_set(oFila)
+        oTreeBd.focus(oFila)
+        if oClave == "editar":
+            AccionEditarNitBd(oFila)
+        elif oClave == "reconsultar":
+            AccionReconsultarSeleccionBd(oFila)
+        else:
+            AccionEliminarSeleccionBd(oFila)
+
+    oTreeBd.bind("<ButtonRelease-1>", _ClickCeldaAccionesBd, add="+")
     oTreeBd.bind("<Double-1>", _DobleClickTablaBd)
     oTreeBd.bind("<Button-3>", _MenuContextualTablaBd)
 
@@ -2791,6 +2860,7 @@ def MostrarMenuGui():
         except tk.TclError:
             return
         RefrescarTablaBd()
+        _ProgramarSincronizarBotonesAccionesTablaBd()
 
     oNotebook.bind("<<NotebookTabChanged>>", _AlCambiarPestanaBd)
     RefrescarTablaBd()
