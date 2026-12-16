@@ -55,6 +55,10 @@ if "%OK_DL%"=="0" (
     exit /b 1
 )
 
+:: GitHub entrega UTF-8 sin BOM; PowerShell 5.1 debe leer el .ps1 con BOM para no romper tildes ni titulos.
+"%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$p='%PS1%'; $b=[IO.File]::ReadAllBytes($p); $u=New-Object System.Text.UTF8Encoding $false; $t=$u.GetString($b); $ub=New-Object System.Text.UTF8Encoding $true; [IO.File]::WriteAllText($p,$t,$ub)"
+
 "%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -Command ^
   "if(Test-Path -LiteralPath '%PS1%'){ Unblock-File -LiteralPath '%PS1%' -ErrorAction SilentlyContinue }"
 

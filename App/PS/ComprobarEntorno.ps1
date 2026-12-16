@@ -177,7 +177,7 @@ function Buscar-InterpretePythonEnSistema {
     return $null
 }
 
-Escribir-Titulo "Herramientas DIAN — comprobación e instalación"
+Escribir-Titulo "Herramientas DIAN  - comprobación e instalación"
 if (Test-SesionAdministrador) {
     Write-Host "Sesión con permisos de administrador (UAC)." -ForegroundColor Green
 } else {
@@ -205,7 +205,7 @@ $oRutaInstallBat = Join-Path $oRaiz "Install.bat"
 if (Test-Path -LiteralPath $oRutaInstallBat) {
     Write-Host "[OK]   Install.bat (solo instalador inicial; no obligatorio después)" -ForegroundColor Green
 } else {
-    Write-Host "[INFO] Install.bat ausente — normal: se usa una vez para clonar y luego se elimina." -ForegroundColor DarkGray
+    Write-Host "[INFO] Install.bat ausente  - normal: se usa una vez para clonar y luego se elimina." -ForegroundColor DarkGray
 }
 
 Escribir-Titulo "2. Python y librerías pip (obligatorio)"

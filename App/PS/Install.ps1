@@ -1,4 +1,4 @@
-# Herramientas DIAN — Instalador autocontenido (un solo .ps1 para el cliente).
+﻿# Herramientas DIAN  - Instalador autocontenido (un solo .ps1 para el cliente).
 # Incluye la lógica de Git (antes AsegurarGit.ps1). Check.bat usa -SoloGit vía AsegurarGit.ps1.
 # Win8+: PowerShell 5.1, certutil, WebClient, Git for Windows. Sin otros .ps1 en el arranque.
 param(
@@ -115,7 +115,7 @@ function Relanzar-ConBypassSiHaceFalta {
             "Se volverá a abrir con los permisos necesarios (sin cambiar la política del equipo)." + [char]10 + [char]10 +
             "Si falta Git, Windows pedirá también permiso de administrador (UAC)." + [char]10 + [char]10 +
             "¿Continuar?",
-            "Herramientas DIAN — Instalar",
+            "Herramientas DIAN  - Instalar",
             [System.Windows.Forms.MessageBoxButtons]::YesNo,
             [System.Windows.Forms.MessageBoxIcon]::Shield
         )
@@ -189,7 +189,7 @@ function Escribir-Aviso {
         Add-Type -AssemblyName System.Windows.Forms | Out-Null
         [System.Windows.Forms.MessageBox]::Show(
             $Texto,
-            "Herramientas DIAN — Instalar",
+            "Herramientas DIAN  - Instalar",
             [System.Windows.Forms.MessageBoxButtons]::OK,
             [System.Windows.Forms.MessageBoxIcon]::Information
         ) | Out-Null
@@ -217,7 +217,7 @@ function Preguntar-SiNo {
     Add-Type -AssemblyName System.Windows.Forms | Out-Null
     $oRes = [System.Windows.Forms.MessageBox]::Show(
         $Texto,
-        "Herramientas DIAN — Instalar",
+        "Herramientas DIAN  - Instalar",
         [System.Windows.Forms.MessageBoxButtons]::YesNo,
         [System.Windows.Forms.MessageBoxIcon]::Question
     )
@@ -498,7 +498,7 @@ if (-not $PSBoundParameters.ContainsKey("ModoConsola")) {
 }
 
 if ($SoloGit) {
-    Escribir-Titulo "Herramientas DIAN — Git"
+    Escribir-Titulo "Herramientas DIAN  - Git"
     Write-Host "Misma lógica que el paso Git de Install.ps1 (usado por Check.bat si hace falta)."
     Write-Host ""
     $script:oCodigoSalida = 0
@@ -517,7 +517,7 @@ if ($SoloGit) {
     exit $script:oCodigoSalida
 }
 
-Escribir-Titulo "Herramientas DIAN — Instalar"
+Escribir-Titulo "Herramientas DIAN  - Instalar"
 Write-Host "Carpeta de instalación: $oDestino"
 Write-Host ""
 
