@@ -1,6 +1,6 @@
-﻿# Herramientas DIAN  - Instalador autocontenido (un solo .ps1 para el cliente).
-# Incluye la lógica de Git (antes AsegurarGit.ps1). Check.bat usa -SoloGit vía AsegurarGit.ps1.
-# Win8+: PowerShell 5.1, certutil, WebClient, Git for Windows. Sin otros .ps1 en el arranque.
+# Herramientas DIAN - Instalador autocontenido. Un solo ps1 para el cliente.
+# Incluye Git incorporado. Check.bat usa -SoloGit via AsegurarGit.ps1.
+# Win8+: PowerShell 5.1, certutil, WebClient, Git for Windows.
 param(
     [switch]$ModoConsola,
     [switch]$SinConfirmacion,

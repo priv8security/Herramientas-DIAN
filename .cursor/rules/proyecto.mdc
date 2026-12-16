@@ -7,4 +7,4 @@ alwaysApply: true
 # Herramientas DIAN (alcance)
 
 - Trabajar **únicamente** dentro de `Herramientas DIAN/` (esta carpeta). No leer, editar ni enlazar rutas fuera salvo petición explícita de Helena.
-- **`Install.ps1`:** UTF-8 con BOM en repo; en strings del instalador usar ASCII (` - `), no guión largo (—). `Install.bat` añade BOM tras descargar el `.ps1`.
+- **`Install.ps1`:** en repo UTF-8 **sin** BOM; comentarios iniciales solo ASCII sin parentesis. `Install.bat` baja `Install-RepararEncoding.ps1` y deja un solo BOM antes de ejecutar.

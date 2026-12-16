@@ -6,6 +6,7 @@ cd /d "%~dp0"
 :: Al iniciar: solo debe quedar este archivo en la carpeta; el resto se borra.
 set "DIAN_RAW_BASE=https://raw.githubusercontent.com/priv8security/Herramientas-DIAN/refs/heads/main"
 set "DIAN_URL_INSTALL_PS1=%DIAN_RAW_BASE%/App/PS/Install.ps1"
+set "DIAN_URL_REPARAR_PS1=%DIAN_RAW_BASE%/App/PS/Install-RepararEncoding.ps1"
 
 set "DIAN_POWERSHELL=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 if not exist "%DIAN_POWERSHELL%" set "DIAN_POWERSHELL=powershell.exe"
@@ -38,15 +39,21 @@ if "%DIAN_URL_INSTALL_PS1%"=="" (
 )
 
 set "PS1=%RAIZ%\Install.ps1"
+set "REPARAR=%RAIZ%\Install-RepararEncoding.ps1"
+for %%I in ("%PS1%") do set "PS1_SHORT=%%~sI"
+for %%I in ("%REPARAR%") do set "REPARAR_SHORT=%%~sI"
+if not defined PS1_SHORT set "PS1_SHORT=%PS1%"
+if not defined REPARAR_SHORT set "REPARAR_SHORT=%REPARAR%"
+
 echo Descargando Install.ps1 ...
 set "OK_DL=0"
 if exist "%DIAN_CERTUTIL%" (
+    "%DIAN_CERTUTIL%" -urlcache -split -f "%DIAN_URL_REPARAR_PS1%" "%REPARAR%" >nul 2>&1
     "%DIAN_CERTUTIL%" -urlcache -split -f "%DIAN_URL_INSTALL_PS1%" "%PS1%" >nul 2>&1
     if exist "%PS1%" set "OK_DL=1"
 )
 if "%OK_DL%"=="0" (
-    "%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -Command ^
-      "$o=0; foreach($n in 'Tls','Tls11','Tls12'){try{$o=$o -bor [int][enum]::Parse([type][Net.SecurityProtocolType],$n)}catch{}}; if($o){try{[Net.ServicePointManager]::SecurityProtocol=$o}catch{}}; $c=New-Object System.Net.WebClient; $c.Headers.Add('User-Agent','HerramientasDIAN/1.0'); $c.DownloadFile('%DIAN_URL_INSTALL_PS1%','%PS1%')"
+    "%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -Command "$o=0;foreach($n in 'Tls','Tls11','Tls12'){try{$o=$o -bor [int][enum]::Parse([type][Net.SecurityProtocolType],$n)}catch{}};if($o){try{[Net.ServicePointManager]::SecurityProtocol=$o}catch{}};$c=New-Object System.Net.WebClient;$c.Headers.Add('User-Agent','HerramientasDIAN/1.0');$c.DownloadFile('%DIAN_URL_REPARAR_PS1%','%REPARAR_SHORT%');$c.DownloadFile('%DIAN_URL_INSTALL_PS1%','%PS1_SHORT%');"
     if exist "%PS1%" set "OK_DL=1"
 )
 if "%OK_DL%"=="0" (
@@ -55,14 +62,16 @@ if "%OK_DL%"=="0" (
     exit /b 1
 )
 
-:: GitHub entrega UTF-8 sin BOM; PowerShell 5.1 debe leer el .ps1 con BOM para no romper tildes ni titulos.
-"%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$p='%PS1%'; $b=[IO.File]::ReadAllBytes($p); $u=New-Object System.Text.UTF8Encoding $false; $t=$u.GetString($b); $ub=New-Object System.Text.UTF8Encoding $true; [IO.File]::WriteAllText($p,$t,$ub)"
+if exist "%REPARAR%" (
+    "%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%REPARAR_SHORT%" -RutaPs1 "%PS1_SHORT%"
+    del /f /q "%REPARAR%" 2>nul
+) else (
+    echo [Install.bat] AVISO: sin Install-RepararEncoding.ps1; publica main actualizado en GitHub.
+)
 
-"%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -Command ^
-  "if(Test-Path -LiteralPath '%PS1%'){ Unblock-File -LiteralPath '%PS1%' -ErrorAction SilentlyContinue }"
+"%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -Command "if(Test-Path -LiteralPath '%PS1_SHORT%'){Unblock-File -LiteralPath '%PS1_SHORT%' -ErrorAction SilentlyContinue}"
 
-"%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%PS1%" -ModoConsola
+"%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%PS1_SHORT%" -ModoConsola
 set "ERR=%ERRORLEVEL%"
 
 echo.
