@@ -2274,6 +2274,12 @@ def MostrarMenuGui():
     }
     oIndiceColAccionesTreeBd = f"#{len(oColsBdDatos) + 1}"
     oClavesAccionesTablaBd = ("editar", "reconsultar", "borrar")
+    oEtiquetasPopoverAccionesBd = {
+        "editar": "Editar NIT",
+        "reconsultar": "Reconsultar en la DIAN",
+        "borrar": "Eliminar de la base",
+    }
+    oEstadoPopoverAccionesBd = {"ventana": None, "clave": "", "after_id": None}
     oEstiloTreeBd = ttk.Style(oVentana)
     oEstiloTreeBd.configure("Bd.Treeview", rowheight=22, font=("Segoe UI", 9))
     oEstiloTreeBd.configure("Bd.Treeview.Heading", font=("Segoe UI", 9, "bold"))
@@ -2399,6 +2405,7 @@ def MostrarMenuGui():
         oBotonPaginaSig.configure(state=tk.NORMAL if oPagina < oMaxPagina else tk.DISABLED)
 
     def _PintarFilasTablaBd(_pFilasIgnorado=None):
+        _OcultarPopoverAccionesBd()
         for oItem in oTreeBd.get_children():
             oTreeBd.delete(oItem)
         oFiltradas = _FilasFiltradasBd()
@@ -2726,7 +2733,100 @@ def MostrarMenuGui():
         oIndice = min(2, max(0, int(oRelX / oTercio)))
         return oFila, oClavesAccionesTablaBd[oIndice]
 
+    def _CancelarEsperaPopoverAccionesBd():
+        oId = oEstadoPopoverAccionesBd["after_id"]
+        if oId is not None:
+            try:
+                oVentana.after_cancel(oId)
+            except (tk.TclError, ValueError):
+                pass
+            oEstadoPopoverAccionesBd["after_id"] = None
+
+    def _OcultarPopoverAccionesBd():
+        _CancelarEsperaPopoverAccionesBd()
+        oTip = oEstadoPopoverAccionesBd["ventana"]
+        if oTip is not None:
+            try:
+                oTip.destroy()
+            except tk.TclError:
+                pass
+            oEstadoPopoverAccionesBd["ventana"] = None
+        oEstadoPopoverAccionesBd["clave"] = ""
+
+    def _UbicarPopoverAccionesBd(pVentanaTip, pXRoot, pYRoot):
+        pVentanaTip.update_idletasks()
+        oAncho = pVentanaTip.winfo_reqwidth()
+        oAlto = pVentanaTip.winfo_reqheight()
+        oX = pXRoot + 12
+        oY = pYRoot + 18
+        oMaxX = oVentana.winfo_screenwidth() - oAncho - 8
+        oMaxY = oVentana.winfo_screenheight() - oAlto - 8
+        if oX > oMaxX:
+            oX = max(8, oMaxX)
+        if oY > oMaxY:
+            oY = max(8, pYRoot - oAlto - 10)
+        pVentanaTip.wm_geometry(f"+{oX}+{oY}")
+
+    def _MostrarPopoverAccionesBd(pClave, pXRoot, pYRoot):
+        oTexto = oEtiquetasPopoverAccionesBd.get(pClave, "")
+        if not oTexto:
+            _OcultarPopoverAccionesBd()
+            return
+        if oEstadoPopoverAccionesBd["clave"] == pClave and oEstadoPopoverAccionesBd["ventana"]:
+            _UbicarPopoverAccionesBd(oEstadoPopoverAccionesBd["ventana"], pXRoot, pYRoot)
+            return
+        _OcultarPopoverAccionesBd()
+        oTip = tk.Toplevel(oVentana)
+        oTip.wm_overrideredirect(True)
+        try:
+            oTip.wm_attributes("-topmost", True)
+        except tk.TclError:
+            pass
+        oMarco = tk.Frame(
+            oTip,
+            bg="#fffde7",
+            highlightbackground="#b0b080",
+            highlightthickness=1,
+            padx=10,
+            pady=5,
+        )
+        oMarco.pack()
+        tk.Label(
+            oMarco,
+            text=oTexto,
+            font=("Segoe UI", 9),
+            bg="#fffde7",
+            fg="#2a2a2a",
+        ).pack()
+        _UbicarPopoverAccionesBd(oTip, pXRoot, pYRoot)
+        oEstadoPopoverAccionesBd["ventana"] = oTip
+        oEstadoPopoverAccionesBd["clave"] = pClave
+
+    def _ProgramarPopoverAccionesBd(pClave, pXRoot, pYRoot):
+        if (
+            oEstadoPopoverAccionesBd["clave"] == pClave
+            and oEstadoPopoverAccionesBd["ventana"] is not None
+        ):
+            _UbicarPopoverAccionesBd(oEstadoPopoverAccionesBd["ventana"], pXRoot, pYRoot)
+            return
+        _CancelarEsperaPopoverAccionesBd()
+        if oEstadoPopoverAccionesBd["clave"] != pClave and oEstadoPopoverAccionesBd["ventana"]:
+            try:
+                oEstadoPopoverAccionesBd["ventana"].destroy()
+            except tk.TclError:
+                pass
+            oEstadoPopoverAccionesBd["ventana"] = None
+            oEstadoPopoverAccionesBd["clave"] = ""
+        oClave = pClave
+
+        def _Mostrar():
+            oEstadoPopoverAccionesBd["after_id"] = None
+            _MostrarPopoverAccionesBd(oClave, pXRoot, pYRoot)
+
+        oEstadoPopoverAccionesBd["after_id"] = oVentana.after(400, _Mostrar)
+
     def _ClickCeldaAccionesBd(oEvento):
+        _OcultarPopoverAccionesBd()
         oRes = _AccionDesdeClicColumnaAccionesBd(oEvento)
         if not oRes:
             return
@@ -2745,10 +2845,20 @@ def MostrarMenuGui():
     oTreeBd.bind("<Button-3>", _MenuContextualTablaBd)
 
     def _CursorSobreAccionesBd(oEvento):
-        _oFila, oColId = _ColumnaTreeEnEvento(oEvento)
-        oTreeBd.configure(cursor="hand2" if oColId == oColAccionesBd else "")
+        oFila, oColId = _ColumnaTreeEnEvento(oEvento)
+        if oColId != oColAccionesBd:
+            oTreeBd.configure(cursor="")
+            _OcultarPopoverAccionesBd()
+            return
+        oTreeBd.configure(cursor="hand2")
+        oRes = _AccionDesdeClicColumnaAccionesBd(oEvento)
+        if not oRes:
+            _OcultarPopoverAccionesBd()
+            return
+        _ProgramarPopoverAccionesBd(oRes[1], oEvento.x_root, oEvento.y_root)
 
     oTreeBd.bind("<Motion>", _CursorSobreAccionesBd)
+    oTreeBd.bind("<Leave>", lambda _e: _OcultarPopoverAccionesBd())
 
     oMarcoBotonesBd = tk.Frame(oTabBd)
     oMarcoBotonesBd.pack(fill=tk.X, pady=(8, 0))
