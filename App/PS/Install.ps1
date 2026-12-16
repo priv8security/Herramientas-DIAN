@@ -347,7 +347,7 @@ function Respaldar-ArchivosCliente {
     $oMapa = @{}
     $oRelativas = @()
     if ($EsActualizacion) {
-        $oRelativas = @(".env", "NITConsulta.txt", "App\DB\TercerosDIAN.db")
+        $oRelativas = @("App\DB\TercerosDIAN.db")
     }
     foreach ($oRel in $oRelativas) {
         $oRuta = Join-Path $Carpeta $oRel

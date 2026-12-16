@@ -10,14 +10,7 @@ from dian.config_env import ConfigEnv
 oClaveRepoUrl = ConfigEnv.CLAVE_REPO_URL
 oClaveGitBranch = ConfigEnv.CLAVE_GIT_BRANCH
 oNombreCmdGit = "asegurar_git.cmd"
-oRutasPreservarSiempreEnCliente = (
-    "CheckForUpdates.txt",
-)
-oRutasPreservarSoloEnActualizacion = (
-    ".env",
-    "NITConsulta.txt",
-    "App/DB/TercerosDIAN.db",
-)
+oRutaDbTerceros = "App/DB/TercerosDIAN.db"
 oArchivosSoloDesarrollo = ("Publicar-Main.bat",)
 oNombreEstadoLocal = "version_local.json"
 oNombreArchivoActualizaciones = "CheckForUpdates.txt"
@@ -325,11 +318,10 @@ def AsegurarRemoteGit(pGit, pRaiz, pRepoUrl):
 # Función para copiar a temporal preferencias locales antes de git reset
 
 def RespaldarArchivosCliente(pRaiz, pEsActualizacion=False):
-    oRutas = list(oRutasPreservarSiempreEnCliente)
-    if pEsActualizacion:
-        oRutas.extend(oRutasPreservarSoloEnActualizacion)
+    if not pEsActualizacion:
+        return {}
     oRespaldos = {}
-    for oRel in oRutas:
+    for oRel in (oRutaDbTerceros,):
         oRuta = pRaiz / oRel.replace("/", os_sep())
         if not oRuta.is_file():
             continue
@@ -390,7 +382,7 @@ def EjecutarFetchRemoto(pRaiz, pRepoUrl, pBranch, pGit):
         "head": oHead,
     }
 
-# Función para alinear el árbol de trabajo con el remoto (conserva CheckForUpdates.txt local)
+# Función para alinear el árbol de trabajo con el remoto (en actualización conserva solo TercerosDIAN.db)
 
 def SincronizarConGit(pRaiz, pRepoUrl, pBranch, pGit, pAplicarCambios, pEsActualizacion=False):
     oFetchInfo = EjecutarFetchRemoto(pRaiz, pRepoUrl, pBranch, pGit)
@@ -590,7 +582,7 @@ def VerificarYActualizarSiAplica(
         f"{oDetalleVersion}\n\n"
         "¿Descargar e instalar ahora?\n"
         f"Se sincronizará el proyecto con GitHub (origin/{oBranch}).\n"
-        "Se conservan tu .env, la base de datos, NITConsulta.txt y tu CheckForUpdates.txt local."
+        "Se actualizará todo el proyecto desde GitHub excepto tu base local App/DB/TercerosDIAN.db."
     )
     if pForzarPregunta:
         oTitulo = "Nueva versión disponible"

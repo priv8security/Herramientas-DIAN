@@ -21,7 +21,7 @@ Suite **Herramientas DIAN** para **Windows**. Incluye **Consulta terceros**: con
 4. **Doble clic** en `Install.bat`: deja en la carpeta **solo** `Install.bat` (borra todo lo demás), descarga `Install.ps1` en la raíz, lo ejecuta (Bypass / permisos). `Install.ps1` instala Git si falta (**UAC**), clona el repo y **elimina** `Install.bat` e `Install.ps1` de arranque; `Install.bat` no toca el resto del proyecto salvo esa limpieza inicial.
 5. **`Check.bat`** y **`ConsultaTerceros.bat`**.
 
-La base `App\DB\TercerosDIAN.db` no viene del repo. Reinstalar conserva `.env` y la base local.
+La **primera** descarga incluye `App\DB\TercerosDIAN.db` del repo; en **actualizaciones** solo se conserva la copia local de ese archivo.
 
 ### Estructura del proyecto
 
@@ -46,8 +46,7 @@ Se sincroniza el repo con git. **No se sustituye**:
 
 | Archivo | Motivo |
 |---------|--------|
-| `App/DB/TercerosDIAN.db` | Datos de terceros de ese PC (en git para la **primera** descarga; en **actualizaciones** se respalda y restaura, no se sustituye por la del remoto) |
-| `.env` | Rutas y URLs locales |
+| `App/DB/TercerosDIAN.db` | Datos de terceros de ese PC |
 | `Log/`, `BK/` | Generados en uso |
 
 El resto del código y archivos de configuración de ejemplo sí se actualizan.
@@ -100,7 +99,7 @@ El cliente hace **`git fetch`** y lee `CheckForUpdates.txt` del commit remoto (`
 
 Así se actualizan **todos** los archivos versionados del repo (README, `ReemplazarCaracteresEspeciales.txt`, etc.).
 
-El repo incluye **`.env`**, **`App/DB/TercerosDIAN.db`** de ejemplo y el resto del proyecto para que la **primera** descarga (`Install.bat` / `--instalar-inicial`) traiga el árbol completo. En **actualizaciones** (`ConsultaTerceros.bat`) el `git reset` no sustituye tu base SQLite ni tu `.env` / `NITConsulta.txt`; sí se conserva tu **`CheckForUpdates.txt`** local (preferencia `SI` / versión instalada). En `.gitignore` quedan solo `__pycache__`, `App/PS/CacheInstaladores/` y los `asegurar_*.cmd` generados en cada PC.
+El repo incluye **todo** (`.env`, `App/DB/TercerosDIAN.db`, `CheckForUpdates.txt`, etc.) para que la **primera** descarga (`Install.bat` / `--instalar-inicial`) sea completa. En **actualizaciones** (`ConsultaTerceros.bat`) el `git reset` sustituye todos los archivos versionados **excepto** `App/DB/TercerosDIAN.db` local. En `.gitignore` quedan solo `__pycache__`, `App/PS/CacheInstaladores/` y los `asegurar_*.cmd` generados en cada PC.
 
 En **GitHub**, el archivo lleva una línea con la versión publicada, por ejemplo `v1.0.1` (sin `UPDATE|`). Si cambia esa línea, el cliente detecta nueva versión.
 
