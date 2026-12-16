@@ -2193,8 +2193,41 @@ def MostrarMenuGui():
     oMarcoTreeBd.rowconfigure(0, weight=1)
     oMarcoTreeBd.columnconfigure(0, weight=1)
 
+    oMarcoPaginaBd = tk.Frame(oTabBd)
+    oMarcoPaginaBd.pack(fill=tk.X, pady=(6, 2))
+    oBotonPaginaAnt = tk.Button(
+        oMarcoPaginaBd,
+        text="◀ Anterior",
+        font=("Segoe UI", 9),
+        padx=8,
+        pady=2,
+    )
+    oBotonPaginaAnt.pack(side=tk.LEFT)
+    oEtiquetaPaginaBd = tk.Label(oMarcoPaginaBd, text="Página 1 de 1", font=("Segoe UI", 9))
+    oEtiquetaPaginaBd.pack(side=tk.LEFT, padx=(10, 10))
+    oBotonPaginaSig = tk.Button(
+        oMarcoPaginaBd,
+        text="Siguiente ▶",
+        font=("Segoe UI", 9),
+        padx=8,
+        pady=2,
+    )
+    oBotonPaginaSig.pack(side=tk.LEFT)
+    tk.Label(oMarcoPaginaBd, text="Filas por página:", font=("Segoe UI", 9)).pack(side=tk.RIGHT)
+    oVarTamanoPaginaBd = tk.StringVar(value="50")
+    oComboTamanoPaginaBd = ttk.Combobox(
+        oMarcoPaginaBd,
+        textvariable=oVarTamanoPaginaBd,
+        values=("25", "50", "100", "200"),
+        width=5,
+        state="readonly",
+        font=("Segoe UI", 9),
+    )
+    oComboTamanoPaginaBd.pack(side=tk.RIGHT, padx=(6, 0))
+
     oCacheFilasBd = []
     oOrdenTablaBd = {"columna": "nit", "desc": False}
+    oEstadoPaginaBd = {"pagina": 1, "tamano": 50}
 
     def _NitSeleccionadoEnTablaBd():
         oSeleccion = oTreeBd.selection()
@@ -2202,27 +2235,100 @@ def MostrarMenuGui():
             return ""
         return str(oSeleccion[0])
 
-    def _PintarFilasTablaBd(pFilas):
+    def _FilasFiltradasBd():
+        oFiltro = oVarFiltroBd.get().strip().lower()
+        if not oFiltro:
+            return list(oCacheFilasBd)
+        oLista = []
+        for oFila in oCacheFilasBd:
+            oTextoFila = " ".join(str(oFila.get(oC, "")) for oC in oColsBdDatos).lower()
+            if oFiltro in oTextoFila:
+                oLista.append(oFila)
+        return oLista
+
+    def _TotalPaginasBd(pTotalFilas):
+        if pTotalFilas <= 0:
+            return 1
+        oTamano = max(1, int(oEstadoPaginaBd["tamano"]))
+        return max(1, (pTotalFilas + oTamano - 1) // oTamano)
+
+    def _AjustarPaginaActualBd(pTotalFilas):
+        oMaxPagina = _TotalPaginasBd(pTotalFilas)
+        if oEstadoPaginaBd["pagina"] > oMaxPagina:
+            oEstadoPaginaBd["pagina"] = oMaxPagina
+        if oEstadoPaginaBd["pagina"] < 1:
+            oEstadoPaginaBd["pagina"] = 1
+
+    def _ActualizarControlesPaginaBd(pTotalFiltradas):
+        oTotalCache = len(oCacheFilasBd)
+        oPagina = oEstadoPaginaBd["pagina"]
+        oTamano = max(1, int(oEstadoPaginaBd["tamano"]))
+        oMaxPagina = _TotalPaginasBd(pTotalFiltradas)
+        if pTotalFiltradas:
+            oInicio = (oPagina - 1) * oTamano + 1
+            oFin = min(oPagina * oTamano, pTotalFiltradas)
+        else:
+            oInicio = 0
+            oFin = 0
+        oFiltroActivo = bool(oVarFiltroBd.get().strip())
+        if oFiltroActivo:
+            oEtiquetaConteoBd.configure(
+                text=(
+                    f"Mostrando {oInicio}-{oFin} de {pTotalFiltradas} coincidentes "
+                    f"({oTotalCache} en la base)"
+                )
+            )
+        else:
+            oEtiquetaConteoBd.configure(
+                text=f"Mostrando {oInicio}-{oFin} de {pTotalFiltradas} registro(s)"
+            )
+        oEtiquetaPaginaBd.configure(text=f"Página {oPagina} de {oMaxPagina}")
+        oBotonPaginaAnt.configure(state=tk.NORMAL if oPagina > 1 else tk.DISABLED)
+        oBotonPaginaSig.configure(state=tk.NORMAL if oPagina < oMaxPagina else tk.DISABLED)
+
+    def _PintarFilasTablaBd(_pFilasIgnorado=None):
         for oItem in oTreeBd.get_children():
             oTreeBd.delete(oItem)
-        oFiltro = oVarFiltroBd.get().strip().lower()
-        oVisibles = 0
-        for oFila in pFilas:
-            oTextoFila = " ".join(str(oFila.get(oC, "")) for oC in oColsBdDatos).lower()
-            if oFiltro and oFiltro not in oTextoFila:
-                continue
+        oFiltradas = _FilasFiltradasBd()
+        oTotalFiltradas = len(oFiltradas)
+        _AjustarPaginaActualBd(oTotalFiltradas)
+        oPagina = oEstadoPaginaBd["pagina"]
+        oTamano = max(1, int(oEstadoPaginaBd["tamano"]))
+        oInicioIdx = (oPagina - 1) * oTamano
+        oFinIdx = min(oInicioIdx + oTamano, oTotalFiltradas)
+        for oFila in oFiltradas[oInicioIdx:oFinIdx]:
             oValores = tuple(oFila.get(oC, "") for oC in oColsBdDatos) + (
                 oTextoCeldaEditar,
                 oTextoCeldaReconsultar,
                 oTextoCeldaEliminar,
             )
             oTreeBd.insert("", tk.END, iid=oFila["nit"], values=oValores, tags=("fila_accion",))
-            oVisibles += 1
-        oTotal = len(pFilas)
-        if oFiltro:
-            oEtiquetaConteoBd.configure(text=f"{oVisibles} de {oTotal} registro(s)")
-        else:
-            oEtiquetaConteoBd.configure(text=f"{oTotal} registro(s)")
+        _ActualizarControlesPaginaBd(oTotalFiltradas)
+
+    def _IrAPaginaBd(pPagina):
+        oFiltradas = _FilasFiltradasBd()
+        oMaxPagina = _TotalPaginasBd(len(oFiltradas))
+        oEstadoPaginaBd["pagina"] = max(1, min(int(pPagina), oMaxPagina))
+        _PintarFilasTablaBd()
+
+    def _PaginaAnteriorBd():
+        _IrAPaginaBd(oEstadoPaginaBd["pagina"] - 1)
+
+    def _PaginaSiguienteBd():
+        _IrAPaginaBd(oEstadoPaginaBd["pagina"] + 1)
+
+    def _AlCambiarTamanoPaginaBd(_oEvento=None):
+        try:
+            oEstadoPaginaBd["tamano"] = max(1, int(oVarTamanoPaginaBd.get()))
+        except (TypeError, ValueError):
+            oEstadoPaginaBd["tamano"] = 50
+            oVarTamanoPaginaBd.set("50")
+        oEstadoPaginaBd["pagina"] = 1
+        _PintarFilasTablaBd()
+
+    oBotonPaginaAnt.configure(command=_PaginaAnteriorBd)
+    oBotonPaginaSig.configure(command=_PaginaSiguienteBd)
+    oComboTamanoPaginaBd.bind("<<ComboboxSelected>>", _AlCambiarTamanoPaginaBd)
 
     def _OrdenarCacheFilasBd():
         oCol = oOrdenTablaBd["columna"]
@@ -2253,7 +2359,8 @@ def MostrarMenuGui():
             oOrdenTablaBd["desc"] = False
         _OrdenarCacheFilasBd()
         _ActualizarEncabezadosOrdenBd()
-        _PintarFilasTablaBd(oCacheFilasBd)
+        oEstadoPaginaBd["pagina"] = 1
+        _PintarFilasTablaBd()
 
     for oColBd in oColsBdDatos:
         oTreeBd.heading(
@@ -2269,12 +2376,14 @@ def MostrarMenuGui():
         oCacheFilasBd = ListarFilasTercerosParaTabla()
         _OrdenarCacheFilasBd()
         _ActualizarEncabezadosOrdenBd()
-        _PintarFilasTablaBd(oCacheFilasBd)
+        oEstadoPaginaBd["pagina"] = 1
+        _PintarFilasTablaBd()
 
     oCallbacksBd["refrescar"] = RefrescarTablaBd
 
     def _AlCambiarFiltroBd(*_oArgs):
-        _PintarFilasTablaBd(oCacheFilasBd)
+        oEstadoPaginaBd["pagina"] = 1
+        _PintarFilasTablaBd()
 
     oVarFiltroBd.trace_add("write", _AlCambiarFiltroBd)
 
