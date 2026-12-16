@@ -2065,7 +2065,16 @@ def MostrarMenuGui():
     oMarcoTreeBd = tk.Frame(oTabBd)
     oMarcoTreeBd.pack(fill=tk.BOTH, expand=True)
 
-    oColsBd = ("nit", "dv", "razon_social", "estado", "fecha_creacion", "fecha_modificacion")
+    oColsBdDatos = (
+        "nit",
+        "dv",
+        "razon_social",
+        "estado",
+        "fecha_creacion",
+        "fecha_modificacion",
+    )
+    oColsBdAcciones = ("accion_reconsultar", "accion_eliminar")
+    oColsBd = oColsBdDatos + oColsBdAcciones
     oEtiquetasColsBd = {
         "nit": "NIT",
         "dv": "DV",
@@ -2073,15 +2082,21 @@ def MostrarMenuGui():
         "estado": "Estado",
         "fecha_creacion": "Creado",
         "fecha_modificacion": "Modificado",
+        "accion_reconsultar": "Reconsultar",
+        "accion_eliminar": "Eliminar",
     }
     oAnchosColsBd = {
         "nit": 108,
         "dv": 44,
-        "razon_social": 280,
-        "estado": 120,
-        "fecha_creacion": 132,
-        "fecha_modificacion": 132,
+        "razon_social": 248,
+        "estado": 112,
+        "fecha_creacion": 124,
+        "fecha_modificacion": 124,
+        "accion_reconsultar": 96,
+        "accion_eliminar": 72,
     }
+    oTextoCeldaReconsultar = "⟳ DIAN"
+    oTextoCeldaEliminar = "✕"
     oEstiloTreeBd = ttk.Style(oVentana)
     oEstiloTreeBd.configure("Bd.Treeview", rowheight=22, font=("Segoe UI", 9))
     oEstiloTreeBd.configure("Bd.Treeview.Heading", font=("Segoe UI", 9, "bold"))
@@ -2093,13 +2108,15 @@ def MostrarMenuGui():
         style="Bd.Treeview",
     )
     for oColBd in oColsBd:
+        oEsAccion = oColBd in oColsBdAcciones
         oTreeBd.column(
             oColBd,
             width=oAnchosColsBd.get(oColBd, 100),
-            minwidth=48,
+            minwidth=52 if oEsAccion else 48,
             stretch=(oColBd == "razon_social"),
-            anchor=tk.W,
+            anchor=tk.CENTER if oEsAccion else tk.W,
         )
+    oTreeBd.tag_configure("fila_accion", foreground="#1565c0")
     oScrollYBd = ttk.Scrollbar(oMarcoTreeBd, orient=tk.VERTICAL, command=oTreeBd.yview)
     oScrollXBd = ttk.Scrollbar(oMarcoTreeBd, orient=tk.HORIZONTAL, command=oTreeBd.xview)
     oTreeBd.configure(yscrollcommand=oScrollYBd.set, xscrollcommand=oScrollXBd.set)
@@ -2124,11 +2141,14 @@ def MostrarMenuGui():
         oFiltro = oVarFiltroBd.get().strip().lower()
         oVisibles = 0
         for oFila in pFilas:
-            oTextoFila = " ".join(str(oFila.get(oC, "")) for oC in oColsBd).lower()
+            oTextoFila = " ".join(str(oFila.get(oC, "")) for oC in oColsBdDatos).lower()
             if oFiltro and oFiltro not in oTextoFila:
                 continue
-            oValores = tuple(oFila.get(oC, "") for oC in oColsBd)
-            oTreeBd.insert("", tk.END, iid=oFila["nit"], values=oValores)
+            oValores = tuple(oFila.get(oC, "") for oC in oColsBdDatos) + (
+                oTextoCeldaReconsultar,
+                oTextoCeldaEliminar,
+            )
+            oTreeBd.insert("", tk.END, iid=oFila["nit"], values=oValores, tags=("fila_accion",))
             oVisibles += 1
         oTotal = len(pFilas)
         if oFiltro:
@@ -2143,16 +2163,21 @@ def MostrarMenuGui():
         def oClaveOrden(oFila):
             return (oFila.get(oCol) or "").casefold()
 
-        oCacheFilasBd.sort(key=oClaveOrden, reverse=oDesc)
+        if oCol in oColsBdDatos:
+            oCacheFilasBd.sort(key=oClaveOrden, reverse=oDesc)
 
     def _ActualizarEncabezadosOrdenBd():
-        for oColBd in oColsBd:
+        for oColBd in oColsBdDatos:
             oTexto = oEtiquetasColsBd[oColBd]
             if oColBd == oOrdenTablaBd["columna"]:
                 oTexto += " ▼" if oOrdenTablaBd["desc"] else " ▲"
             oTreeBd.heading(oColBd, text=oTexto)
+        for oColBd in oColsBdAcciones:
+            oTreeBd.heading(oColBd, text=oEtiquetasColsBd[oColBd])
 
     def _AlternarOrdenColumnaBd(pColumna):
+        if pColumna not in oColsBdDatos:
+            return
         if oOrdenTablaBd["columna"] == pColumna:
             oOrdenTablaBd["desc"] = not oOrdenTablaBd["desc"]
         else:
@@ -2162,12 +2187,14 @@ def MostrarMenuGui():
         _ActualizarEncabezadosOrdenBd()
         _PintarFilasTablaBd(oCacheFilasBd)
 
-    for oColBd in oColsBd:
+    for oColBd in oColsBdDatos:
         oTreeBd.heading(
             oColBd,
             text=oEtiquetasColsBd[oColBd],
             command=lambda oC=oColBd: _AlternarOrdenColumnaBd(oC),
         )
+    for oColBd in oColsBdAcciones:
+        oTreeBd.heading(oColBd, text=oEtiquetasColsBd[oColBd])
 
     def RefrescarTablaBd():
         nonlocal oCacheFilasBd
@@ -2199,8 +2226,21 @@ def MostrarMenuGui():
             parent=oVentana,
         )
 
-    def AccionEliminarSeleccionBd():
-        oNit = _NitSeleccionadoEnTablaBd()
+    def _ColumnaTreeEnEvento(pEvento):
+        oRegion = oTreeBd.identify_region(pEvento.x, pEvento.y)
+        if oRegion != "cell":
+            return None, ""
+        oColumna = oTreeBd.identify_column(pEvento.x)
+        oFila = oTreeBd.identify_row(pEvento.y)
+        if not oColumna or not oFila:
+            return None, ""
+        oIndice = int(oColumna.lstrip("#")) - 1
+        if oIndice < 0 or oIndice >= len(oColsBd):
+            return oFila, ""
+        return oFila, oColsBd[oIndice]
+
+    def AccionEliminarSeleccionBd(pNit=None):
+        oNit = (pNit or "").strip() or _NitSeleccionadoEnTablaBd()
         if not oNit:
             messagebox.showwarning(
                 "Base de datos",
@@ -2226,8 +2266,8 @@ def MostrarMenuGui():
         messagebox.showinfo("Base de datos", oMensaje, parent=oVentana)
         RefrescarTablaBd()
 
-    def AccionReconsultarSeleccionBd():
-        oNit = _NitSeleccionadoEnTablaBd()
+    def AccionReconsultarSeleccionBd(pNit=None):
+        oNit = (pNit or "").strip() or _NitSeleccionadoEnTablaBd()
         if not oNit:
             messagebox.showwarning(
                 "Base de datos",
@@ -2258,7 +2298,25 @@ def MostrarMenuGui():
             oTerminarUnNit,
         )
 
-    oTreeBd.bind("<Double-1>", lambda _e: AccionVerDetalleBd())
+    def _ClickCeldaAccionBd(oEvento):
+        oFila, oColId = _ColumnaTreeEnEvento(oEvento)
+        if not oFila or oColId not in oColsBdAcciones:
+            return
+        oTreeBd.selection_set(oFila)
+        oTreeBd.focus(oFila)
+        if oColId == "accion_eliminar":
+            AccionEliminarSeleccionBd(oFila)
+        elif oColId == "accion_reconsultar":
+            AccionReconsultarSeleccionBd(oFila)
+
+    def _DobleClickTablaBd(oEvento):
+        _oFila, oColId = _ColumnaTreeEnEvento(oEvento)
+        if oColId in oColsBdAcciones:
+            return
+        AccionVerDetalleBd()
+
+    oTreeBd.bind("<ButtonRelease-1>", _ClickCeldaAccionBd)
+    oTreeBd.bind("<Double-1>", _DobleClickTablaBd)
 
     oMarcoBotonesBd = tk.Frame(oTabBd)
     oMarcoBotonesBd.pack(fill=tk.X, pady=(8, 0))
