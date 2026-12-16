@@ -2,13 +2,8 @@
 setlocal EnableDelayedExpansion
 cd /d "%~dp0"
 
-if /I not "%~1"=="__DIAN_MAX__" (
-    start "" /MAX "%ComSpec%" /c ""%~f0" __DIAN_MAX__"
-    exit /b 0
-)
-
 :: Lanzador: descarga Install.ps1 y lo ejecuta (permisos / Bypass). No forma parte del proyecto instalado.
-:: Al iniciar: solo debe quedar este archivo en la carpeta; el resto se borra.
+:: Limpieza agresiva solo si AUN no hay proyecto (evita borrar App\ y cerrar ventanas del Explorador).
 set "DIAN_RAW_BASE=https://raw.githubusercontent.com/priv8security/Herramientas-DIAN/refs/heads/main"
 set "DIAN_URL_INSTALL_PS1=%DIAN_RAW_BASE%/App/PS/Install.ps1"
 set "DIAN_URL_REPARAR_PS1=%DIAN_RAW_BASE%/App/PS/Install-RepararEncoding.ps1"
@@ -24,11 +19,19 @@ if exist "%SystemRoot%\System32\chcp.com" (
 set "RAIZ=%~dp0"
 if "%RAIZ:~-1%"=="\" set "RAIZ=%RAIZ:~0,-1%"
 
+del /f /q "%RAIZ%\Install.ps1" 2>nul
+del /f /q "%RAIZ%\Install-RepararEncoding.ps1" 2>nul
+
+if exist "%RAIZ%\App\ConsultaTerceros.py" goto FinLimpiezaArranque
+if exist "%RAIZ%\.git" goto FinLimpiezaArranque
+
+echo [Install.bat] Carpeta sin proyecto: quitando archivos sueltos (queda Install.bat)...
 for %%F in ("%RAIZ%\*") do (
     if /i not "%%~nxF"=="Install.bat" (
         if exist "%%F\" (rd /s /q "%%F" 2>nul) else (del /f /q "%%F" 2>nul)
     )
 )
+:FinLimpiezaArranque
 
 echo.
 echo ===============================================
