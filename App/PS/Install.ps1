@@ -533,6 +533,15 @@ try {
 
     Escribir-CmdRutasGit -GitExe $oGit -CarpetaPs $script:DianPs
 
+    Escribir-Titulo "3. Fuentes interfaz (Font Awesome)"
+    $oScriptFuentesGui = Join-Path $script:DianPs "Instalar-FuentesGui.ps1"
+    if (Test-Path -LiteralPath $oScriptFuentesGui) {
+        . $oScriptFuentesGui
+        Instalar-FuentesInterfazGui -CarpetaRaiz $script:DianRaiz
+    } else {
+        Write-Host "[AVISO] Falta Instalar-FuentesGui.ps1 en el proyecto clonado." -ForegroundColor Yellow
+    }
+
     Eliminar-InstaladorArranque -CarpetaRaiz $script:DianRaiz
 
     Escribir-Titulo "Listo"

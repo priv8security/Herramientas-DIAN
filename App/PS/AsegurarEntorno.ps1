@@ -332,4 +332,20 @@ if (-not $oPython) {
 $oPythonw = Resolver-Pythonw -PythonExe $oPython
 Escribir-CmdRutas -PythonExe $oPython -PythonwExe $oPythonw
 Instalar-DependenciasPip -PythonExe $oPython
+
+$oScriptFuentesGui = Join-Path $script:DianPs "Instalar-FuentesGui.ps1"
+if (Test-Path -LiteralPath $oScriptFuentesGui) {
+    if ($ModoConsola) {
+        Write-Host ""
+        Write-Host "Comprobando fuentes Font Awesome (iconos de la ventana)..."
+    }
+    . $oScriptFuentesGui
+    try {
+        Instalar-FuentesInterfazGui -CarpetaRaiz $script:DianRaiz
+    } catch {
+        if ($ModoConsola) {
+            Write-Host "AVISO: fuentes de interfaz: $($_.Exception.Message)" -ForegroundColor Yellow
+        }
+    }
+}
 exit 0

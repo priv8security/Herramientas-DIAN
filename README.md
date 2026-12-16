@@ -60,6 +60,7 @@ El resto del código y archivos de configuración de ejemplo sí se actualizan.
 3. `App/PS/AsegurarGit.ps1` (Git for Windows; UAC si falta)
 4. Alinea `DIAN_CARPETA_APP` en `.env`
 5. Caché opcional en `App/PS/CacheInstaladores/` (Git si falta; wheels pip si faltan librerías). Python se instala en el paso 2, no se guarda en caché.
+6. **Font Awesome** (`fa-solid-900.ttf`) en `App/fonts/` y registro en el perfil de Windows (iconos de la ventana; ver `App/PS/Instalar-FuentesGui.ps1`). `Install.bat` lo ejecuta tras clonar el repo.
 
 Las **actualizaciones de versión** se aplican al abrir `ConsultaTerceros.bat` (señal `CheckForUpdates.txt` + git), no en `Check.bat`.
 

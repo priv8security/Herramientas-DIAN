@@ -1789,20 +1789,34 @@ def MostrarMenuGui():
     oTextoNits.bind("<FocusOut>", OnFocusOutNits)
     CargarCuadroNitsDesdeArchivo()
 
+    from dian.fuentes_gui import CaracterIconoGui, CrearFuenteIconosGui
+
+    oFuenteIconosGui = CrearFuenteIconosGui(oVentana, oDirectorioApp, pTam=11)
     oIconosGui, oRefsIconosGui = CrearIconosBotonesGui(oVentana)
     oVentana._iconos_botones_gui = oRefsIconosGui
+    if oFuenteIconosGui is not None:
+        oVentana._fuente_iconos_gui = oFuenteIconosGui
 
     oMarcoRegistro = tk.Frame(oTabConsulta)
     oMarcoRegistro.pack(fill=tk.X, pady=(0, 4))
     tk.Label(oMarcoRegistro, text="Registro del proceso:", font=("Segoe UI", 9)).pack(side=tk.LEFT)
-    oBotonLimpiarLog = tk.Button(
-        oMarcoRegistro,
-        text=" Limpiar registro",
-        image=oIconosGui["limpiar"],
-        compound=tk.LEFT,
-        padx=4,
-        pady=1,
-    )
+    if oFuenteIconosGui:
+        oBotonLimpiarLog = tk.Button(
+            oMarcoRegistro,
+            text=f" {CaracterIconoGui('limpiar')} Limpiar registro",
+            font=oFuenteIconosGui,
+            padx=4,
+            pady=1,
+        )
+    else:
+        oBotonLimpiarLog = tk.Button(
+            oMarcoRegistro,
+            text=" Limpiar registro",
+            image=oIconosGui["limpiar"],
+            compound=tk.LEFT,
+            padx=4,
+            pady=1,
+        )
     oBotonLimpiarLog.pack(side=tk.RIGHT)
 
     oLog = scrolledtext.ScrolledText(oTabConsulta, height=11, wrap=tk.WORD, font=("Consolas", 10))
@@ -2112,15 +2126,25 @@ def MostrarMenuGui():
     oMarcoBotones.pack(fill=tk.X)
 
     def _BotonAccion(pMarco, pClaveIcono, pTexto, pComando, pLado=tk.LEFT, pPadx=(0, 6)):
-        oBtn = tk.Button(
-            pMarco,
-            text=f" {pTexto}",
-            image=oIconosGui[pClaveIcono],
-            compound=tk.LEFT,
-            command=pComando,
-            padx=6,
-            pady=3,
-        )
+        if oFuenteIconosGui and CaracterIconoGui(pClaveIcono):
+            oBtn = tk.Button(
+                pMarco,
+                text=f" {CaracterIconoGui(pClaveIcono)}  {pTexto}",
+                font=oFuenteIconosGui,
+                command=pComando,
+                padx=6,
+                pady=3,
+            )
+        else:
+            oBtn = tk.Button(
+                pMarco,
+                text=f" {pTexto}",
+                image=oIconosGui[pClaveIcono],
+                compound=tk.LEFT,
+                command=pComando,
+                padx=6,
+                pady=3,
+            )
         oBtn.pack(side=pLado, padx=pPadx)
         return oBtn
 
@@ -2572,10 +2596,10 @@ def MostrarMenuGui():
 
     oMarcoBotonesBd = tk.Frame(oTabBd)
     oMarcoBotonesBd.pack(fill=tk.X, pady=(8, 0))
-    _BotonAccion(oMarcoBotonesBd, "reconsultar", "Actualizar lista", RefrescarTablaBd)
-    _BotonAccion(oMarcoBotonesBd, "masiva", "Ver detalle", AccionVerDetalleBd)
-    _BotonAccion(oMarcoBotonesBd, "limpiar", "Editar NIT", AccionEditarNitBd)
-    _BotonAccion(oMarcoBotonesBd, "instalar", "Reconsultar DIAN", AccionReconsultarSeleccionBd)
+    _BotonAccion(oMarcoBotonesBd, "actualizar", "Actualizar lista", RefrescarTablaBd)
+    _BotonAccion(oMarcoBotonesBd, "detalle", "Ver detalle", AccionVerDetalleBd)
+    _BotonAccion(oMarcoBotonesBd, "editar", "Editar NIT", AccionEditarNitBd)
+    _BotonAccion(oMarcoBotonesBd, "reconsultar", "Reconsultar DIAN", AccionReconsultarSeleccionBd)
     _BotonAccion(
         oMarcoBotonesBd,
         "borrar",
