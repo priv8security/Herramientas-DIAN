@@ -1793,10 +1793,9 @@ def MostrarMenuGui():
         font=("Segoe UI", 9),
         fg="#555555",
     )
-    oEtiquetaVersion.pack(anchor=tk.W, pady=(0, 4))
+    oEtiquetaVersion.pack(anchor=tk.W, pady=(0, 0))
 
     oEstado = tk.Label(oTabConsulta, text="", font=("Segoe UI", 10), fg="#333333")
-    oEstado.pack(anchor=tk.W, pady=(0, 6))
 
     tk.Label(
         oTabConsulta,
@@ -1864,6 +1863,18 @@ def MostrarMenuGui():
 
     oMarcoRegistro = tk.Frame(oTabConsulta)
     oMarcoRegistro.pack(fill=tk.X, pady=(0, 4))
+
+    def FijarEstadoGui(pTexto=""):
+        oTexto = (pTexto or "").strip()
+        oEstado.configure(text=oTexto)
+        if oTexto:
+            try:
+                oEstado.pack(anchor=tk.W, pady=(4, 4), before=oMarcoRegistro)
+            except tk.TclError:
+                oEstado.pack(anchor=tk.W, pady=(4, 4))
+        else:
+            oEstado.pack_forget()
+
     tk.Label(oMarcoRegistro, text="Registro del proceso:", font=("Segoe UI", 9)).pack(side=tk.LEFT)
     oBotonLimpiarLog = CrearBotonGuiConIcono(
         oMarcoRegistro,
@@ -1906,7 +1917,7 @@ def MostrarMenuGui():
 
     def LimpiarRegistro():
         MostrarPlaceholderLog()
-        oEstado.configure(text="Registro limpiado.")
+        FijarEstadoGui("Registro limpiado.")
 
     MostrarPlaceholderLog()
 
@@ -1965,7 +1976,7 @@ def MostrarMenuGui():
         oBarra.start(12)
 
         EstablecerBotones(False)
-        oEstado.configure(text=pMensajeInicial)
+        FijarEstadoGui(pMensajeInicial)
 
         threading.Thread(target=oTrabajo, daemon=True).start()
 
@@ -1975,7 +1986,7 @@ def MostrarMenuGui():
                     oTipo, oDato = oCola.get_nowait()
                     if oTipo == "estado":
                         oEtiquetaProgreso.configure(text=oDato)
-                        oEstado.configure(text=oDato)
+                        FijarEstadoGui(oDato)
                         AnexarLog(oDato)
                     elif oTipo == "log":
                         AnexarLog(oDato)
@@ -1983,14 +1994,14 @@ def MostrarMenuGui():
                         oBarra.stop()
                         oProgreso.destroy()
                         EstablecerBotones(True)
-                        oEstado.configure(text="")
+                        FijarEstadoGui("")
                         pAlFinalizar(oDato)
                         return
                     elif oTipo == "error":
                         oBarra.stop()
                         oProgreso.destroy()
                         EstablecerBotones(True)
-                        oEstado.configure(text="Error.")
+                        FijarEstadoGui("Error.")
                         AnexarLog(f"Error: {oDato}")
                         messagebox.showerror(pTitulo, oDato, parent=oVentana)
                         _PreguntarContactoTrasErrorGui()
