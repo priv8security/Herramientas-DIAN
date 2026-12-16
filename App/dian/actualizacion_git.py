@@ -581,10 +581,21 @@ def VerificarYActualizarSiAplica(
         else "nuevos commits"
     )
     oDetalleVersion = _TextoDetalleCambioRemoto(oPrevio, oVersionPublicada, oVersionLocal)
+    oLineaLocal = (
+        f"Versión en este equipo: v{oVersionLocal}"
+        if oVersionLocal
+        else "Versión en este equipo: (desconocida)"
+    )
+    oLineaNueva = (
+        f"Versión disponible en GitHub: v{oVersionPublicada}"
+        if oVersionPublicada
+        else f"Hay una actualización en GitHub ({oEtiqueta})."
+    )
     oMensaje = (
-        f"Hay cambios en Herramientas DIAN en GitHub ({oEtiqueta}).\n\n"
+        f"{oLineaLocal}\n{oLineaNueva}\n\n"
         f"{oDetalleVersion}\n\n"
         "¿Descargar e instalar ahora?\n"
+        f"Si eliges No, se abrirá la aplicación con la versión actual de este equipo.\n\n"
         f"Se sincronizará el proyecto con origin/{oBranch}.\n"
         "Se actualizará todo desde GitHub excepto tu base local App/DB/TercerosDIAN.db."
     )

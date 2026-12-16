@@ -1640,6 +1640,27 @@ def TextoVersionInstaladaGui():
     oVersion = actualizacion.VersionInstaladaLocal(oDirectorio, oDirectorioPs)
     return oVersion or "?"
 
+
+def TextoEtiquetaVersionInstaladaGui():
+    return f"Versión instalada: v{TextoVersionInstaladaGui()}"
+
+
+def ReiniciarProcesoGuiTrasActualizacion():
+    """Vuelve a lanzar la GUI para cargar el código recién descargado desde git."""
+    import subprocess
+
+    oScript = (oDirectorioApp / "ConsultaTerceros.py").resolve()
+    oEjecutable = sys.executable
+    if sys.platform == "win32":
+        oPythonw = Path(oEjecutable).with_name("pythonw.exe")
+        if oPythonw.is_file():
+            oEjecutable = str(oPythonw)
+    subprocess.Popen(
+        [oEjecutable, str(oScript), "--gui"],
+        cwd=str(oDirectorio),
+    )
+    sys.exit(0)
+
 # Función para mostrar el menú en ventana sin consola CMD
 
 def MostrarMenuGui():
@@ -1658,6 +1679,7 @@ def MostrarMenuGui():
     oVentana.title("Herramientas DIAN — Consulta terceros")
     oVentana.minsize(560, 480)
     oVentana.geometry(f"{oAnchoVentana}x{oAltoVentana}")
+    oVentana.withdraw()
 
     oMarcoDonacion = tk.Frame(oVentana, bg="#e8f5e9", bd=0, highlightthickness=0)
     oTextoDonacion = tk.Text(
@@ -1723,18 +1745,40 @@ def MostrarMenuGui():
         _IniciarCargaBannerDonacion()
 
     def _RevisionActualizacionAlInicioGui():
-        RevisarActualizacionAlInicio(pUsarVentana=True, pVentanaPadre=oVentana)
+        from tkinter import messagebox
+
+        oResultado = RevisarActualizacionAlInicio(pUsarVentana=True, pVentanaPadre=oVentana)
+        if oResultado and oResultado.get("actualizado"):
+            messagebox.showinfo(
+                "Actualización",
+                f"Versión v{oResultado.get('version', '')} instalada correctamente.\n\n"
+                "Se reiniciará la ventana con la versión nueva.",
+                parent=oVentana,
+            )
+            ReiniciarProcesoGuiTrasActualizacion()
+            return
+        oEtiquetaVersion.configure(text=TextoEtiquetaVersionInstaladaGui())
+        if oResultado and oResultado.get("motivo") == "error_git":
+            oError = (oResultado.get("error") or "No se pudo descargar la actualización.").strip()
+            messagebox.showwarning(
+                "Actualización",
+                f"No se pudo actualizar.\n\n{oError}\n\nSe continúa con la versión actual.",
+                parent=oVentana,
+            )
+        CentrarVentanaTk(oVentana)
+        oVentana.deiconify()
         EnfocarVentanaTk(oVentana)
         _ReintentarBannerSiNoVisible()
 
     oTitulo = tk.Label(oTabConsulta, text="Herramientas DIAN — Consulta terceros", font=("Segoe UI", 12, "bold"))
     oTitulo.pack(anchor=tk.W, pady=(0, 2))
-    tk.Label(
+    oEtiquetaVersion = tk.Label(
         oTabConsulta,
-        text=f"Versión instalada: v{TextoVersionInstaladaGui()} (prueba de actualización)",
+        text=TextoEtiquetaVersionInstaladaGui(),
         font=("Segoe UI", 9),
         fg="#555555",
-    ).pack(anchor=tk.W, pady=(0, 4))
+    )
+    oEtiquetaVersion.pack(anchor=tk.W, pady=(0, 4))
 
     oEstado = tk.Label(oTabConsulta, text="Listo.", font=("Segoe UI", 10), fg="#333333")
     oEstado.pack(anchor=tk.W, pady=(0, 6))
@@ -2613,11 +2657,13 @@ def MostrarMenuGui():
         command=lambda: AccionEditarNitBd(),
     )
 
-    CentrarVentanaTk(oVentana)
-    EnfocarVentanaTk(oVentana)
     oVentana.update_idletasks()
-    oVentana.after_idle(_IniciarCargaBannerDonacion)
-    oVentana.after(300, _RevisionActualizacionAlInicioGui)
+
+    def _TrasComprobarActualizacion():
+        _IniciarCargaBannerDonacion()
+
+    oVentana.after_idle(_RevisionActualizacionAlInicioGui)
+    oVentana.after_idle(_TrasComprobarActualizacion)
 
     oVentana.mainloop()
 
@@ -3027,22 +3073,15 @@ def RevisarActualizacionAlInicio(pUsarVentana=False, pVentanaPadre=None):
     try:
         import actualizacion
     except ImportError:
-        return
+        return None
     oResultado = actualizacion.VerificarYActualizarSiAplica(
         oDirectorio,
         pUsarVentana=pUsarVentana,
         pVentanaPadre=pVentanaPadre,
     )
-    if pUsarVentana and oResultado.get("actualizado"):
-        from tkinter import messagebox
-
-        messagebox.showinfo(
-            "Actualización",
-            f"Versión {oResultado.get('version', '')} instalada correctamente.",
-            parent=pVentanaPadre,
-        )
-    elif not pUsarVentana:
+    if not pUsarVentana:
         actualizacion.InformarResultadoActualizacion(oResultado)
+    return oResultado
 
 def ProbarReporteError(pUsarGui=False):
     """Simula un error: log, Telegram (PHP) y diálogo de WhatsApp (prueba manual)."""
