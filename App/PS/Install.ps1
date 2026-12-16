@@ -33,51 +33,6 @@ function Ruta-PowerShellWindows {
     return "powershell.exe"
 }
 
-function Asegurar-TipoFocoConsola {
-    if ("DianConsolaFocus" -as [type]) { return }
-    Add-Type @"
-using System;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
-public class DianConsolaFocus {
-    [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
-    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
-    [DllImport("user32.dll", SetLastError = true)] public static extern bool AllowSetForegroundWindow(int dwProcessId);
-}
-"@ -ErrorAction Stop
-}
-
-function Focalizar-VentanaConsola {
-    try {
-        Asegurar-TipoFocoConsola
-        [void][DianConsolaFocus]::AllowSetForegroundWindow([Diagnostics.Process]::GetCurrentProcess().Id)
-        $oHwnd = [DianConsolaFocus]::GetConsoleWindow()
-        if ($oHwnd -eq [IntPtr]::Zero) { return }
-        [void][DianConsolaFocus]::ShowWindow($oHwnd, 9)
-        Start-Sleep -Milliseconds 80
-        [void][DianConsolaFocus]::SetForegroundWindow($oHwnd)
-    } catch { }
-}
-
-function Maximizar-VentanaConsola {
-    try {
-        Asegurar-TipoFocoConsola
-        [void][DianConsolaFocus]::AllowSetForegroundWindow([Diagnostics.Process]::GetCurrentProcess().Id)
-        $oHwnd = [DianConsolaFocus]::GetConsoleWindow()
-        if ($oHwnd -eq [IntPtr]::Zero) { return }
-        [void][DianConsolaFocus]::ShowWindow($oHwnd, 3)
-        Start-Sleep -Milliseconds 80
-        [void][DianConsolaFocus]::SetForegroundWindow($oHwnd)
-    } catch { }
-}
-
-function Pausa-Consola {
-    param([string]$Mensaje = "Pulse Enter para cerrar")
-    Focalizar-VentanaConsola
-    Read-Host $Mensaje
-}
-
 function Ruta-Certutil {
     $oExe = Join-Path $env:SystemRoot "System32\certutil.exe"
     if (Test-Path -LiteralPath $oExe) { return $oExe }
@@ -170,7 +125,7 @@ function Relanzar-ConBypassSiHaceFalta {
     $env:DIAN_INSTALAR_BYPASS = "1"
     $oPs = Ruta-PowerShellWindows
     $oArgs = @(
-        "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Maximized",
+        "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Normal",
         "-File", $PSCommandPath
     )
     if ($ModoConsola) { $oArgs += "-ModoConsola" }
@@ -256,7 +211,6 @@ function Confirmar-InicioInstalacion {
 function Preguntar-SiNo {
     param([string]$Texto)
     if ($ModoConsola) {
-        Focalizar-VentanaConsola
         $oR = Read-Host "$Texto (s/n)"
         return $oR -match '^[sSyY]'
     }
@@ -543,10 +497,6 @@ if (-not $PSBoundParameters.ContainsKey("ModoConsola")) {
     $ModoConsola = $true
 }
 
-if ($ModoConsola) {
-    Maximizar-VentanaConsola
-}
-
 if ($SoloGit) {
     Escribir-Titulo "Herramientas DIAN  - Git"
     Write-Host "Misma lógica que el paso Git de Install.ps1 (usado por Check.bat si hace falta)."
@@ -562,7 +512,7 @@ if ($SoloGit) {
     }
     if ($ModoConsola -and -not $SinPausa) {
         Write-Host ""
-        Pausa-Consola
+        Read-Host "Pulse Enter para cerrar"
     }
     exit $script:oCodigoSalida
 }
@@ -606,7 +556,7 @@ try {
 
 if ($ModoConsola) {
     Write-Host ""
-    Pausa-Consola
+    Read-Host "Pulse Enter para cerrar"
 } elseif ($script:oCodigoSalida -ne 0) {
     Escribir-Aviso "La instalación no se completó. Revise los mensajes en la ventana de PowerShell."
 } elseif (-not $SinConfirmacion) {

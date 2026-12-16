@@ -7,7 +7,6 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "_Rutas.ps1")
 . (Join-Path $PSScriptRoot "_ConfigEntorno.ps1")
 . (Join-Path $PSScriptRoot "UtilidadesNativas.ps1")
-Maximizar-VentanaConsola
 $oRaiz = $script:DianRaiz
 $oApp = $script:DianApp
 $oVbs = $script:DianVbs

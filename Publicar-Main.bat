@@ -5,13 +5,12 @@ cd /d "%~dp0"
 set "GIT=%SystemRoot%\System32\where.exe" git 2>nul
 if not exist "C:\Program Files\Git\cmd\git.exe" (
     echo No se encuentra Git. Instálalo o ajusta la ruta en este .bat.
-    call :PausaConsola
+    pause
     exit /b 1
 )
 set "GIT=C:\Program Files\Git\cmd\git.exe"
 set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 if not exist "%PS%" set "PS=powershell.exe"
-set "PS_PAUSA=%~dp0App\PS\Pausa-Consola.ps1"
 
 echo Publicando rama main en GitHub (Herramientas-DIAN)...
 "%GIT%" status -sb
@@ -21,7 +20,7 @@ echo Version publicada en CheckForUpdates.txt para clientes...
 set "ERR=%ERRORLEVEL%"
 if not "%ERR%"=="0" (
     echo [ERROR] No se pudo preparar CheckForUpdates.txt. Codigo %ERR%
-    call :PausaConsola
+    pause
     exit /b %ERR%
 )
 echo.
@@ -31,7 +30,7 @@ set "ERR=%ERRORLEVEL%"
 if not "%ERR%"=="0" (
     echo [ERROR] Commit pendiente fallo. Codigo %ERR%
     "%PS%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0App\PS\Restaurar-CheckForUpdates-Local.ps1"
-    call :PausaConsola
+    pause
     exit /b %ERR%
 )
 echo.
@@ -44,13 +43,5 @@ if "%ERR%"=="0" (
 ) else (
     echo [ERROR] Codigo %ERR%. Comprueba login en GitHub.
 )
-call :PausaConsola
+pause
 exit /b %ERR%
-
-:PausaConsola
-if exist "%PS_PAUSA%" (
-    "%PS%" -NoProfile -ExecutionPolicy Bypass -File "%PS_PAUSA%"
-) else (
-    pause
-)
-exit /b 0

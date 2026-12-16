@@ -1,7 +1,5 @@
 # Tras publicar: devuelve CheckForUpdates.txt local (SI / versión instalada en este PC).
 $ErrorActionPreference = "Stop"
-. (Join-Path $PSScriptRoot "UtilidadesNativas.ps1")
-Maximizar-VentanaConsola
 . (Join-Path $PSScriptRoot "_Rutas.ps1")
 $oRaiz = $script:DianRaiz
 $oArchivo = Join-Path $oRaiz "CheckForUpdates.txt"
