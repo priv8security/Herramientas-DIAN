@@ -1,14 +1,18 @@
 """Envío de incidentes a Telegram (PHP) y pregunta de WhatsApp al usuario."""
+import atexit
 import json
 import re
 import socket
 import sys
 import threading
 import traceback
+from datetime import datetime
+from pathlib import Path
 
 from dian.config_env import ConfigEnv
 
 _oBloqueo = threading.Lock()
+_oHilosReporteRemoto = []
 _oVentanaPrincipal = None
 _oPendienteContacto = None
 _oDialogoContactoAbierto = False
@@ -34,13 +38,26 @@ def _VersionInstaladaCorta(pDirectorioRaiz, pDirectorioPs):
     except Exception:
         return ""
 
-def _EnviarReporte(pUrl, pToken, pPayload):
+def _AnotarFalloReporteRemoto(pDirectorioRaiz, pDetalle):
+    if not pDirectorioRaiz:
+        return
+    try:
+        oLogDir = Path(pDirectorioRaiz).resolve() / "Log"
+        oLogDir.mkdir(parents=True, exist_ok=True)
+        oLinea = f"{datetime.now():%Y-%m-%d %H:%M:%S} | AVISO | reporte remoto | {pDetalle}\n"
+        with (oLogDir / f"{datetime.now():%d-%m-%Y}.log").open("a", encoding="utf-8") as oArchivo:
+            oArchivo.write(oLinea)
+    except OSError:
+        pass
+
+def _EnviarReporte(pUrl, pToken, pPayload, pDirectorioRaiz=None):
     try:
         import requests
     except ImportError:
-        return
+        _AnotarFalloReporteRemoto(pDirectorioRaiz, "falta el paquete requests")
+        return False
     try:
-        requests.post(
+        oResp = requests.post(
             pUrl,
             data=json.dumps(pPayload, ensure_ascii=False),
             headers={
@@ -49,8 +66,26 @@ def _EnviarReporte(pUrl, pToken, pPayload):
             },
             timeout=12,
         )
-    except Exception:
-        pass
+        if oResp.status_code >= 400:
+            oCuerpo = (oResp.text or "").strip().replace("\n", " ")[:240]
+            _AnotarFalloReporteRemoto(
+                pDirectorioRaiz,
+                f"HTTP {oResp.status_code} desde {pUrl} — {oCuerpo}",
+            )
+            return False
+        return True
+    except Exception as oError:
+        _AnotarFalloReporteRemoto(pDirectorioRaiz, f"no se pudo POST a {pUrl}: {oError}")
+        return False
+
+def _EsperarHilosReporteRemoto():
+    for oHilo in list(_oHilosReporteRemoto):
+        try:
+            oHilo.join(timeout=14)
+        except Exception:
+            pass
+
+atexit.register(_EsperarHilosReporteRemoto)
 
 def _PayloadBase(pDirectorioRaiz, pDirectorioApp, pDirectorioPs, pOrigen, pMensaje, pWhatsapp=""):
     try:
@@ -94,9 +129,12 @@ def EncolarReporteErrorRemoto(
     oPayload["token"] = oToken
 
     def _Tarea():
-        _EnviarReporte(oUrl, oToken, oPayload)
+        _EnviarReporte(oUrl, oToken, oPayload, pDirectorioRaiz)
 
-    threading.Thread(target=_Tarea, daemon=True).start()
+    oHilo = threading.Thread(target=_Tarea, daemon=False, name="dian-reporte-error")
+    with _oBloqueo:
+        _oHilosReporteRemoto.append(oHilo)
+    oHilo.start()
 
 def _NormalizarWhatsapp(pTexto):
     oTexto = (pTexto or "").strip()

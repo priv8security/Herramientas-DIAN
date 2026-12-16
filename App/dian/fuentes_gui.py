@@ -63,11 +63,11 @@ def _FamiliasFontAwesomeSolidCandidatas(pFamiliasTk):
     return list(oVistas)
 
 def _FuenteMuestraIconosFa(pFuente):
-    import tkinter.font as tkfont
+    import tkinter as tk
 
     try:
         return pFuente.measure(oCaracterPruebaFaSolid) > 0
-    except tkfont.TclError:
+    except tk.TclError:
         return False
 
 # Función para crear la fuente Font Awesome en tkinter (mantener referencia viva)
