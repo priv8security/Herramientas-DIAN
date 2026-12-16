@@ -657,6 +657,70 @@ def EliminarTerceroDeBd(pNit):
         oConexion.close()
     return {"nit_base": oNitBase, "filas_eliminadas": oFilas, "claves": oClaves}
 
+# Función para cambiar el NIT guardado (mismo registro; recalcula DV)
+
+def CambiarNitEnBd(pNitAnterior, pNitNuevo):
+    InicializarDb()
+    oAnterior = NitSinDv(pNitAnterior)
+    oNuevo = NitSinDv(pNitNuevo)
+    if not EsNitValido(oAnterior):
+        raise ValueError(f"NIT actual inválido: {pNitAnterior}")
+    if not EsNitValido(oNuevo):
+        raise ValueError(f"NIT nuevo inválido: {pNitNuevo}")
+    if oAnterior == oNuevo:
+        return {
+            "nit_anterior": oAnterior,
+            "nit_nuevo": oNuevo,
+            "actualizado": False,
+        }
+    oClavesViejas = ClavesNitParaBusqueda(pNitAnterior)
+    oConexion = ConectarDb()
+    try:
+        oFila = None
+        oClaveEncontrada = None
+        for oClave in oClavesViejas:
+            oFila = oConexion.execute(
+                """
+                SELECT nit, dv, razon_social, estado, fecha_creacion, fecha_modificacion
+                FROM terceros
+                WHERE nit = ?
+                """,
+                (oClave,),
+            ).fetchone()
+            if oFila:
+                oClaveEncontrada = oClave
+                break
+        if not oFila or not oClaveEncontrada:
+            raise ValueError(f"No hay registro en la BD para el NIT {oAnterior}")
+        for (oNitFila,) in oConexion.execute("SELECT nit FROM terceros").fetchall():
+            if not oNitFila:
+                continue
+            if NitSinDv(oNitFila) == oNuevo and oNitFila not in oClavesViejas:
+                raise ValueError(f"Ya existe otro registro con el NIT {oNuevo}")
+        oDvNuevo = CalcularDvNit(oNuevo)
+        oAhora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        oConexion.execute(
+            """
+            UPDATE terceros
+            SET nit = ?, dv = ?, fecha_modificacion = ?
+            WHERE nit = ?
+            """,
+            (oNuevo, oDvNuevo, oAhora, oClaveEncontrada),
+        )
+        for oClave in oClavesViejas:
+            if oClave != oClaveEncontrada:
+                oConexion.execute("DELETE FROM terceros WHERE nit = ?", (oClave,))
+        oConexion.commit()
+    finally:
+        oConexion.close()
+    EliminarClavesDuplicadasTercero(oNuevo, oNuevo)
+    return {
+        "nit_anterior": oAnterior,
+        "nit_nuevo": oNuevo,
+        "actualizado": True,
+        "dv": oDvNuevo,
+    }
+
 # Función para consultar un NIT en la base de datos (menú consola / ventana)
 
 def ConsultarNitEnBaseDatos(pNit=None):
@@ -2073,7 +2137,7 @@ def MostrarMenuGui():
         "fecha_creacion",
         "fecha_modificacion",
     )
-    oColsBdAcciones = ("accion_reconsultar", "accion_eliminar")
+    oColsBdAcciones = ("accion_editar", "accion_reconsultar", "accion_eliminar")
     oColsBd = oColsBdDatos + oColsBdAcciones
     oEtiquetasColsBd = {
         "nit": "NIT",
@@ -2082,19 +2146,22 @@ def MostrarMenuGui():
         "estado": "Estado",
         "fecha_creacion": "Creado",
         "fecha_modificacion": "Modificado",
+        "accion_editar": "Editar NIT",
         "accion_reconsultar": "Reconsultar",
         "accion_eliminar": "Eliminar",
     }
     oAnchosColsBd = {
-        "nit": 108,
-        "dv": 44,
-        "razon_social": 248,
-        "estado": 112,
-        "fecha_creacion": 124,
-        "fecha_modificacion": 124,
-        "accion_reconsultar": 96,
-        "accion_eliminar": 72,
+        "nit": 100,
+        "dv": 40,
+        "razon_social": 220,
+        "estado": 100,
+        "fecha_creacion": 118,
+        "fecha_modificacion": 118,
+        "accion_editar": 72,
+        "accion_reconsultar": 88,
+        "accion_eliminar": 64,
     }
+    oTextoCeldaEditar = "✎"
     oTextoCeldaReconsultar = "⟳ DIAN"
     oTextoCeldaEliminar = "✕"
     oEstiloTreeBd = ttk.Style(oVentana)
@@ -2145,6 +2212,7 @@ def MostrarMenuGui():
             if oFiltro and oFiltro not in oTextoFila:
                 continue
             oValores = tuple(oFila.get(oC, "") for oC in oColsBdDatos) + (
+                oTextoCeldaEditar,
                 oTextoCeldaReconsultar,
                 oTextoCeldaEliminar,
             )
@@ -2239,6 +2307,47 @@ def MostrarMenuGui():
             return oFila, ""
         return oFila, oColsBd[oIndice]
 
+    def AccionEditarNitBd(pNit=None):
+        oNit = (pNit or "").strip() or _NitSeleccionadoEnTablaBd()
+        if not oNit:
+            messagebox.showwarning(
+                "Base de datos",
+                "Selecciona un registro para editar el NIT.",
+                parent=oVentana,
+            )
+            return
+        oNuevo = simpledialog.askstring(
+            "Editar NIT",
+            f"NIT actual en la BD (sin DV): {oNit}\n\n"
+            "Nuevo NIT (solo dígitos, sin DV):",
+            parent=oVentana,
+            initialvalue=oNit,
+        )
+        if oNuevo is None:
+            return
+        oNuevo = str(oNuevo).strip()
+        if not oNuevo:
+            return
+        try:
+            oResultado = CambiarNitEnBd(oNit, oNuevo)
+        except ValueError as oError:
+            messagebox.showerror("Editar NIT", str(oError), parent=oVentana)
+            return
+        if not oResultado.get("actualizado"):
+            messagebox.showinfo(
+                "Editar NIT",
+                "El NIT no cambió.",
+                parent=oVentana,
+            )
+            return
+        messagebox.showinfo(
+            "Editar NIT",
+            f"NIT actualizado: {oResultado['nit_anterior']} → {oResultado['nit_nuevo']}\n"
+            f"DV: {FormatearDvSalida(oResultado.get('dv'))}",
+            parent=oVentana,
+        )
+        RefrescarTablaBd()
+
     def AccionEliminarSeleccionBd(pNit=None):
         oNit = (pNit or "").strip() or _NitSeleccionadoEnTablaBd()
         if not oNit:
@@ -2304,7 +2413,9 @@ def MostrarMenuGui():
             return
         oTreeBd.selection_set(oFila)
         oTreeBd.focus(oFila)
-        if oColId == "accion_eliminar":
+        if oColId == "accion_editar":
+            AccionEditarNitBd(oFila)
+        elif oColId == "accion_eliminar":
             AccionEliminarSeleccionBd(oFila)
         elif oColId == "accion_reconsultar":
             AccionReconsultarSeleccionBd(oFila)
@@ -2322,6 +2433,7 @@ def MostrarMenuGui():
     oMarcoBotonesBd.pack(fill=tk.X, pady=(8, 0))
     _BotonAccion(oMarcoBotonesBd, "reconsultar", "Actualizar lista", RefrescarTablaBd)
     _BotonAccion(oMarcoBotonesBd, "masiva", "Ver detalle", AccionVerDetalleBd)
+    _BotonAccion(oMarcoBotonesBd, "limpiar", "Editar NIT", AccionEditarNitBd)
     _BotonAccion(oMarcoBotonesBd, "instalar", "Reconsultar DIAN", AccionReconsultarSeleccionBd)
     _BotonAccion(
         oMarcoBotonesBd,
@@ -2341,6 +2453,12 @@ def MostrarMenuGui():
 
     oNotebook.bind("<<NotebookTabChanged>>", _AlCambiarPestanaBd)
     RefrescarTablaBd()
+
+    oMenuBd.insert_command(
+        2,
+        label="Cambiar NIT en la base de datos",
+        command=lambda: AccionEditarNitBd(),
+    )
 
     CentrarVentanaTk(oVentana)
     EnfocarVentanaTk(oVentana)
