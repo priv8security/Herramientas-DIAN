@@ -422,6 +422,54 @@ def ListarNitsEnBd():
     finally:
         oConexion.close()
 
+# Función para listar filas de terceros (pestaña Base de datos en la GUI)
+
+def ListarFilasTercerosParaTabla():
+    InicializarDb()
+    UnificarDuplicadosEnBd()
+    oConexion = ConectarDb()
+    try:
+        oFilas = oConexion.execute(
+            """
+            SELECT nit, dv, razon_social, estado, fecha_creacion, fecha_modificacion
+            FROM terceros
+            ORDER BY nit COLLATE NOCASE
+            """
+        ).fetchall()
+    finally:
+        oConexion.close()
+    oPorCanon = {}
+    for oFila in oFilas:
+        oCanon = NitSinDv(oFila[0])
+        if not oCanon:
+            continue
+        oRegistro = {
+            "nit": oCanon,
+            "dv": FormatearDvSalida(oFila[1] or CalcularDvNit(oCanon)),
+            "razon_social": LimpiarRazonSocial(oFila[2] or ""),
+            "estado": oFila[3] or "",
+            "fecha_creacion": oFila[4] or "",
+            "fecha_modificacion": oFila[5] or "",
+        }
+        oActual = oPorCanon.get(oCanon)
+        if oActual is None:
+            oPorCanon[oCanon] = oRegistro
+            continue
+        oPuntajeNuevo = _PuntajeFilaTerceroParaCanonico(oFila, oCanon)
+        oFilaActual = (
+            oActual["nit"],
+            oActual["dv"],
+            oActual["razon_social"],
+            oActual["estado"],
+            oActual["fecha_creacion"],
+            oActual["fecha_modificacion"],
+        )
+        oPuntajeActual = _PuntajeFilaTerceroParaCanonico(oFilaActual, oCanon)
+        if oPuntajeNuevo >= oPuntajeActual:
+            oPorCanon[oCanon] = oRegistro
+    oOrden = sorted(oPorCanon.keys(), key=lambda oClave: oClave.casefold())
+    return [oPorCanon[oClave] for oClave in oOrden]
+
 # Función para buscar un tercero en la base de datos por NIT
 
 def BuscarTerceroEnDb(pNit):
@@ -1507,8 +1555,8 @@ def MostrarMenuGui():
     import tkinter as tk
     from tkinter import filedialog, messagebox, scrolledtext, simpledialog, ttk
 
-    oAnchoVentana = 720
-    oAltoVentana = 580
+    oAnchoVentana = 920
+    oAltoVentana = 620
     oVentana = tk.Tk()
     try:
         from dian.reporte_errores import RegistrarVentanaIncidentes
@@ -1540,6 +1588,14 @@ def MostrarMenuGui():
 
     oMarco = tk.Frame(oVentana, padx=12, pady=12)
     oMarco.pack(fill=tk.BOTH, expand=True)
+
+    oNotebook = ttk.Notebook(oMarco)
+    oNotebook.pack(fill=tk.BOTH, expand=True)
+    oTabConsulta = tk.Frame(oNotebook)
+    oTabBd = tk.Frame(oNotebook, padx=4, pady=4)
+    oNotebook.add(oTabConsulta, text="Consulta")
+    oNotebook.add(oTabBd, text="Base de datos")
+    oCallbacksBd = {"refrescar": lambda: None}
 
     def _AnchoUtilBanner():
         oVentana.update_idletasks()
@@ -1580,25 +1636,25 @@ def MostrarMenuGui():
         EnfocarVentanaTk(oVentana)
         _ReintentarBannerSiNoVisible()
 
-    oTitulo = tk.Label(oMarco, text="Herramientas DIAN — Consulta terceros", font=("Segoe UI", 12, "bold"))
+    oTitulo = tk.Label(oTabConsulta, text="Herramientas DIAN — Consulta terceros", font=("Segoe UI", 12, "bold"))
     oTitulo.pack(anchor=tk.W, pady=(0, 2))
     tk.Label(
-        oMarco,
+        oTabConsulta,
         text=f"Versión instalada: v{TextoVersionInstaladaGui()} (prueba de actualización)",
         font=("Segoe UI", 9),
         fg="#555555",
     ).pack(anchor=tk.W, pady=(0, 4))
 
-    oEstado = tk.Label(oMarco, text="Listo.", font=("Segoe UI", 10), fg="#333333")
+    oEstado = tk.Label(oTabConsulta, text="Listo.", font=("Segoe UI", 10), fg="#333333")
     oEstado.pack(anchor=tk.W, pady=(0, 6))
 
     tk.Label(
-        oMarco,
+        oTabConsulta,
         text="NIT para consulta masiva (uno por línea; se guardan en NITConsulta.txt):",
         font=("Segoe UI", 9),
     ).pack(anchor=tk.W, pady=(0, 4))
 
-    oTextoNits = scrolledtext.ScrolledText(oMarco, height=8, wrap=tk.NONE, font=("Consolas", 10))
+    oTextoNits = scrolledtext.ScrolledText(oTabConsulta, height=8, wrap=tk.NONE, font=("Consolas", 10))
     oTextoNits.pack(fill=tk.BOTH, expand=False, pady=(0, 8))
     oColorTextoNits = "#000000"
     oColorPlaceholderNits = "#888888"
@@ -1645,7 +1701,7 @@ def MostrarMenuGui():
     oIconosGui, oRefsIconosGui = CrearIconosBotonesGui(oVentana)
     oVentana._iconos_botones_gui = oRefsIconosGui
 
-    oMarcoRegistro = tk.Frame(oMarco)
+    oMarcoRegistro = tk.Frame(oTabConsulta)
     oMarcoRegistro.pack(fill=tk.X, pady=(0, 4))
     tk.Label(oMarcoRegistro, text="Registro del proceso:", font=("Segoe UI", 9)).pack(side=tk.LEFT)
     oBotonLimpiarLog = tk.Button(
@@ -1658,7 +1714,7 @@ def MostrarMenuGui():
     )
     oBotonLimpiarLog.pack(side=tk.RIGHT)
 
-    oLog = scrolledtext.ScrolledText(oMarco, height=11, wrap=tk.WORD, font=("Consolas", 10))
+    oLog = scrolledtext.ScrolledText(oTabConsulta, height=11, wrap=tk.WORD, font=("Consolas", 10))
     oLog.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
     oColorTextoLog = "#000000"
     oColorPlaceholderLog = "#888888"
@@ -1826,6 +1882,7 @@ def MostrarMenuGui():
         AnexarLog("--- Consulta masiva (desde ventana) ---")
 
         def oTerminarMasiva(_):
+            oCallbacksBd["refrescar"]()
             messagebox.showinfo("Consulta masiva", "Proceso finalizado. Revisa el registro.")
 
         EjecutarTareaEnFondo(
@@ -1856,6 +1913,7 @@ def MostrarMenuGui():
         AnexarLog("--- Reconsultar DB (forzar DIAN en todos los registros) ---")
 
         def oTerminarReconsulta(pResumen):
+            oCallbacksBd["refrescar"]()
             if isinstance(pResumen, dict) and pResumen.get("total", 0) > 0:
                 messagebox.showinfo(
                     "Reconsultar DB",
@@ -1942,6 +2000,7 @@ def MostrarMenuGui():
             )
         AnexarLog(f"--- Eliminar de BD: {oNit} — {oMensaje} ---")
         messagebox.showinfo("Base de datos", oMensaje, parent=oVentana)
+        oCallbacksBd["refrescar"]()
 
     oMenuBarra = tk.Menu(oVentana)
     oMenuBd = tk.Menu(oMenuBarra, tearoff=0)
@@ -1958,7 +2017,7 @@ def MostrarMenuGui():
     oMenuBarra.add_cascade(label="Base de datos", menu=oMenuBd)
     oVentana.config(menu=oMenuBarra)
 
-    oMarcoBotones = tk.Frame(oMarco)
+    oMarcoBotones = tk.Frame(oTabConsulta)
     oMarcoBotones.pack(fill=tk.X)
 
     def _BotonAccion(pMarco, pClaveIcono, pTexto, pComando, pLado=tk.LEFT, pPadx=(0, 6)):
@@ -1987,6 +2046,243 @@ def MostrarMenuGui():
     oBotonBorrar = _BotonAccion(
         oMarcoBotones, "borrar", "Borrar NITConsulta.txt", AccionBorrarArchivo, pPadx=(0, 0)
     )
+
+    tk.Label(
+        oTabBd,
+        text="TercerosDIAN.db",
+        font=("Segoe UI", 11, "bold"),
+    ).pack(anchor=tk.W, pady=(0, 2))
+    oEtiquetaConteoBd = tk.Label(oTabBd, text="", font=("Segoe UI", 9), fg="#555555")
+    oEtiquetaConteoBd.pack(anchor=tk.W, pady=(0, 6))
+
+    oMarcoFiltroBd = tk.Frame(oTabBd)
+    oMarcoFiltroBd.pack(fill=tk.X, pady=(0, 6))
+    tk.Label(oMarcoFiltroBd, text="Buscar:", font=("Segoe UI", 9)).pack(side=tk.LEFT)
+    oVarFiltroBd = tk.StringVar()
+    oEntradaFiltroBd = tk.Entry(oMarcoFiltroBd, textvariable=oVarFiltroBd, width=36, font=("Segoe UI", 9))
+    oEntradaFiltroBd.pack(side=tk.LEFT, padx=(6, 0))
+
+    oMarcoTreeBd = tk.Frame(oTabBd)
+    oMarcoTreeBd.pack(fill=tk.BOTH, expand=True)
+
+    oColsBd = ("nit", "dv", "razon_social", "estado", "fecha_creacion", "fecha_modificacion")
+    oEtiquetasColsBd = {
+        "nit": "NIT",
+        "dv": "DV",
+        "razon_social": "Razón social / nombre",
+        "estado": "Estado",
+        "fecha_creacion": "Creado",
+        "fecha_modificacion": "Modificado",
+    }
+    oAnchosColsBd = {
+        "nit": 108,
+        "dv": 44,
+        "razon_social": 280,
+        "estado": 120,
+        "fecha_creacion": 132,
+        "fecha_modificacion": 132,
+    }
+    oEstiloTreeBd = ttk.Style(oVentana)
+    oEstiloTreeBd.configure("Bd.Treeview", rowheight=22, font=("Segoe UI", 9))
+    oEstiloTreeBd.configure("Bd.Treeview.Heading", font=("Segoe UI", 9, "bold"))
+    oTreeBd = ttk.Treeview(
+        oMarcoTreeBd,
+        columns=oColsBd,
+        show="headings",
+        selectmode="browse",
+        style="Bd.Treeview",
+    )
+    for oColBd in oColsBd:
+        oTreeBd.column(
+            oColBd,
+            width=oAnchosColsBd.get(oColBd, 100),
+            minwidth=48,
+            stretch=(oColBd == "razon_social"),
+            anchor=tk.W,
+        )
+    oScrollYBd = ttk.Scrollbar(oMarcoTreeBd, orient=tk.VERTICAL, command=oTreeBd.yview)
+    oScrollXBd = ttk.Scrollbar(oMarcoTreeBd, orient=tk.HORIZONTAL, command=oTreeBd.xview)
+    oTreeBd.configure(yscrollcommand=oScrollYBd.set, xscrollcommand=oScrollXBd.set)
+    oTreeBd.grid(row=0, column=0, sticky="nsew")
+    oScrollYBd.grid(row=0, column=1, sticky="ns")
+    oScrollXBd.grid(row=1, column=0, sticky="ew")
+    oMarcoTreeBd.rowconfigure(0, weight=1)
+    oMarcoTreeBd.columnconfigure(0, weight=1)
+
+    oCacheFilasBd = []
+    oOrdenTablaBd = {"columna": "nit", "desc": False}
+
+    def _NitSeleccionadoEnTablaBd():
+        oSeleccion = oTreeBd.selection()
+        if not oSeleccion:
+            return ""
+        return str(oSeleccion[0])
+
+    def _PintarFilasTablaBd(pFilas):
+        for oItem in oTreeBd.get_children():
+            oTreeBd.delete(oItem)
+        oFiltro = oVarFiltroBd.get().strip().lower()
+        oVisibles = 0
+        for oFila in pFilas:
+            oTextoFila = " ".join(str(oFila.get(oC, "")) for oC in oColsBd).lower()
+            if oFiltro and oFiltro not in oTextoFila:
+                continue
+            oValores = tuple(oFila.get(oC, "") for oC in oColsBd)
+            oTreeBd.insert("", tk.END, iid=oFila["nit"], values=oValores)
+            oVisibles += 1
+        oTotal = len(pFilas)
+        if oFiltro:
+            oEtiquetaConteoBd.configure(text=f"{oVisibles} de {oTotal} registro(s)")
+        else:
+            oEtiquetaConteoBd.configure(text=f"{oTotal} registro(s)")
+
+    def _OrdenarCacheFilasBd():
+        oCol = oOrdenTablaBd["columna"]
+        oDesc = oOrdenTablaBd["desc"]
+
+        def oClaveOrden(oFila):
+            return (oFila.get(oCol) or "").casefold()
+
+        oCacheFilasBd.sort(key=oClaveOrden, reverse=oDesc)
+
+    def _ActualizarEncabezadosOrdenBd():
+        for oColBd in oColsBd:
+            oTexto = oEtiquetasColsBd[oColBd]
+            if oColBd == oOrdenTablaBd["columna"]:
+                oTexto += " ▼" if oOrdenTablaBd["desc"] else " ▲"
+            oTreeBd.heading(oColBd, text=oTexto)
+
+    def _AlternarOrdenColumnaBd(pColumna):
+        if oOrdenTablaBd["columna"] == pColumna:
+            oOrdenTablaBd["desc"] = not oOrdenTablaBd["desc"]
+        else:
+            oOrdenTablaBd["columna"] = pColumna
+            oOrdenTablaBd["desc"] = False
+        _OrdenarCacheFilasBd()
+        _ActualizarEncabezadosOrdenBd()
+        _PintarFilasTablaBd(oCacheFilasBd)
+
+    for oColBd in oColsBd:
+        oTreeBd.heading(
+            oColBd,
+            text=oEtiquetasColsBd[oColBd],
+            command=lambda oC=oColBd: _AlternarOrdenColumnaBd(oC),
+        )
+
+    def RefrescarTablaBd():
+        nonlocal oCacheFilasBd
+        oCacheFilasBd = ListarFilasTercerosParaTabla()
+        _OrdenarCacheFilasBd()
+        _ActualizarEncabezadosOrdenBd()
+        _PintarFilasTablaBd(oCacheFilasBd)
+
+    oCallbacksBd["refrescar"] = RefrescarTablaBd
+
+    def _AlCambiarFiltroBd(*_oArgs):
+        _PintarFilasTablaBd(oCacheFilasBd)
+
+    oVarFiltroBd.trace_add("write", _AlCambiarFiltroBd)
+
+    def AccionVerDetalleBd():
+        oNit = _NitSeleccionadoEnTablaBd()
+        if not oNit:
+            messagebox.showwarning(
+                "Base de datos",
+                "Selecciona un registro en la tabla.",
+                parent=oVentana,
+            )
+            return
+        oInfo = ConsultarEstadoTerceroEnBd(oNit)
+        messagebox.showinfo(
+            "Registro en base de datos",
+            FormatearTextoEstadoBd(oInfo),
+            parent=oVentana,
+        )
+
+    def AccionEliminarSeleccionBd():
+        oNit = _NitSeleccionadoEnTablaBd()
+        if not oNit:
+            messagebox.showwarning(
+                "Base de datos",
+                "Selecciona un registro para eliminar.",
+                parent=oVentana,
+            )
+            return
+        if not messagebox.askyesno(
+            "Confirmar eliminación",
+            f"¿Eliminar de TercerosDIAN.db el NIT {oNit}?",
+            parent=oVentana,
+        ):
+            return
+        try:
+            oResultado = EliminarTerceroDeBd(oNit)
+        except ValueError as oError:
+            messagebox.showerror("NIT inválido", str(oError), parent=oVentana)
+            return
+        if oResultado["filas_eliminadas"] == 0:
+            oMensaje = f"No había registros en la BD para {oNit}."
+        else:
+            oMensaje = f"Eliminado: NIT {oResultado['nit_base']}."
+        messagebox.showinfo("Base de datos", oMensaje, parent=oVentana)
+        RefrescarTablaBd()
+
+    def AccionReconsultarSeleccionBd():
+        oNit = _NitSeleccionadoEnTablaBd()
+        if not oNit:
+            messagebox.showwarning(
+                "Base de datos",
+                "Selecciona un NIT para reconsultar en la DIAN.",
+                parent=oVentana,
+            )
+            return
+        if not messagebox.askyesno(
+            "Reconsultar DIAN",
+            f"Consultar de nuevo la DIAN para el NIT {oNit} y actualizar la base?",
+            parent=oVentana,
+        ):
+            return
+
+        def oTerminarUnNit(_oRes):
+            RefrescarTablaBd()
+            messagebox.showinfo(
+                "Reconsultar DIAN",
+                f"Actualización en BD completada para NIT {oNit}.",
+                parent=oVentana,
+            )
+
+        EjecutarTareaEnFondo(
+            "Reconsultar DIAN",
+            f"Consultando NIT {oNit} en la DIAN...",
+            ForzarTerceroDesdeDian,
+            (oNit,),
+            oTerminarUnNit,
+        )
+
+    oTreeBd.bind("<Double-1>", lambda _e: AccionVerDetalleBd())
+
+    oMarcoBotonesBd = tk.Frame(oTabBd)
+    oMarcoBotonesBd.pack(fill=tk.X, pady=(8, 0))
+    _BotonAccion(oMarcoBotonesBd, "reconsultar", "Actualizar lista", RefrescarTablaBd)
+    _BotonAccion(oMarcoBotonesBd, "masiva", "Ver detalle", AccionVerDetalleBd)
+    _BotonAccion(oMarcoBotonesBd, "instalar", "Reconsultar DIAN", AccionReconsultarSeleccionBd)
+    _BotonAccion(
+        oMarcoBotonesBd,
+        "borrar",
+        "Eliminar NIT",
+        AccionEliminarSeleccionBd,
+        pPadx=(0, 0),
+    )
+
+    def _AlCambiarPestanaBd(_oEvento):
+        try:
+            if oNotebook.index(oNotebook.select()) != 1:
+                return
+        except tk.TclError:
+            return
+        RefrescarTablaBd()
+
+    oNotebook.bind("<<NotebookTabChanged>>", _AlCambiarPestanaBd)
+    RefrescarTablaBd()
 
     CentrarVentanaTk(oVentana)
     EnfocarVentanaTk(oVentana)
