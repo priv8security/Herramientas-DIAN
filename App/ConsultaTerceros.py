@@ -1877,7 +1877,7 @@ def MostrarMenuGui():
         pLado=tk.RIGHT,
     )
 
-    oLog = scrolledtext.ScrolledText(oTabConsulta, height=11, wrap=tk.WORD, font=("Consolas", 10))
+    oLog = scrolledtext.ScrolledText(oTabConsulta, height=10, wrap=tk.WORD, font=("Consolas", 10))
     oLog.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
     oColorTextoLog = "#000000"
     oColorPlaceholderLog = "#888888"
