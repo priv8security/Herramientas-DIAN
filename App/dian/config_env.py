@@ -1,6 +1,7 @@
 """Lectura y escritura de .env (compartido por consulta terceros y actualización git)."""
 from pathlib import Path
 
+
 class ConfigEnv:
     CLAVE_CARPETA_APP = "DIAN_CARPETA_APP"
     CLAVE_REPO_URL = "DIAN_GIT_REPO_URL"
