@@ -1,7 +1,9 @@
 ' Abre ConsultaTerceros.bat sin ventana CMD visible (doble clic en el .bat).
-Dim oFs, oDirRaiz, oBat, oShell
+Dim oFs, oDirVbs, oDirApp, oDirRaiz, oBat, oShell
 Set oFs = CreateObject("Scripting.FileSystemObject")
-oDirRaiz = oFs.GetParentFolderName(oFs.GetParentFolderName(WScript.ScriptFullName))
+oDirVbs = oFs.GetParentFolderName(WScript.ScriptFullName)
+oDirApp = oFs.GetParentFolderName(oDirVbs)
+oDirRaiz = oFs.GetParentFolderName(oDirApp)
 oBat = oFs.BuildPath(oDirRaiz, "ConsultaTerceros.bat")
 Set oShell = CreateObject("WScript.Shell")
 oShell.CurrentDirectory = oDirRaiz

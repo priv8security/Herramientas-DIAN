@@ -4,9 +4,11 @@ pushd "%~dp0"
 
 if /I not "%~1"=="consola" if /I not "%~1"=="_sin_ventana" (
     if exist "%~dp0App\VBS\ConsultaTerceros_lanzador.vbs" (
-        wscript.exe //nologo //B "%~dp0App\VBS\ConsultaTerceros_lanzador.vbs"
-        popd
-        exit /b 0
+        if exist "%SystemRoot%\System32\wscript.exe" (
+            "%SystemRoot%\System32\wscript.exe" //nologo "%~dp0App\VBS\ConsultaTerceros_lanzador.vbs"
+            popd
+            exit /b 0
+        )
     )
 )
 
