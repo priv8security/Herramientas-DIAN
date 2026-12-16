@@ -1,5 +1,51 @@
 ﻿# Descarga fa-solid-900.ttf y la registra para el usuario actual (GUI tkinter).
 
+function Obtener-HashArchivoSiExiste {
+    param([string]$Ruta)
+    if (-not (Test-Path -LiteralPath $Ruta)) { return $null }
+    return (Get-FileHash -LiteralPath $Ruta -Algorithm SHA256).Hash
+}
+
+function Copiar-FuentePerfilWindows {
+    param(
+        [string]$Origen,
+        [string]$Destino,
+        [int]$TamMinimo = 120000
+    )
+    $oHashOrigen = Obtener-HashArchivoSiExiste -Ruta $Origen
+    if (-not $oHashOrigen) {
+        throw "No existe el origen de la fuente: $Origen"
+    }
+
+    if ((Test-Path -LiteralPath $Destino) -and (Get-Item -LiteralPath $Destino).Length -ge $TamMinimo) {
+        $oHashDest = Obtener-HashArchivoSiExiste -Ruta $Destino
+        if ($oHashDest -eq $oHashOrigen) {
+            return $true
+        }
+    }
+
+    $oIntentos = 3
+    for ($i = 1; $i -le $oIntentos; $i++) {
+        try {
+            Copy-Item -LiteralPath $Origen -Destination $Destino -Force -ErrorAction Stop
+            return $true
+        } catch {
+            if ($i -lt $oIntentos) {
+                Start-Sleep -Milliseconds 400
+                continue
+            }
+            if ((Test-Path -LiteralPath $Destino) -and (Get-Item -LiteralPath $Destino).Length -ge $TamMinimo) {
+                Write-Host "[AVISO] No se pudo sobrescribir la fuente en el perfil de Windows (archivo en uso)." -ForegroundColor Yellow
+                Write-Host "        Cierra ConsultaTerceros u otras apps que usen Font Awesome y vuelve a ejecutar Check.bat." -ForegroundColor Yellow
+                Write-Host "        La interfaz sigue usando App\fonts\fa-solid-900.ttf." -ForegroundColor Yellow
+                return $false
+            }
+            throw
+        }
+    }
+    return $false
+}
+
 function Notificar-CambioFuentesWindows {
     try {
         Add-Type @"
@@ -72,16 +118,22 @@ function Instalar-FuentesInterfazGui {
         New-Item -ItemType Directory -Force -Path $oCarpetaUsuario | Out-Null
     }
     $oRutaUsuario = Join-Path $oCarpetaUsuario $oNombre
-    Copy-Item -LiteralPath $oRutaDestino -Destination $oRutaUsuario -Force
+    $oCopioPerfil = Copiar-FuentePerfilWindows -Origen $oRutaDestino -Destino $oRutaUsuario -TamMinimo $oTamMinimo
 
-    $oRegistro = "HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts"
-    if (-not (Test-Path -LiteralPath $oRegistro)) {
-        New-Item -Path $oRegistro -Force | Out-Null
+    if ($oCopioPerfil -or (Test-Path -LiteralPath $oRutaUsuario)) {
+        $oRegistro = "HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts"
+        if (-not (Test-Path -LiteralPath $oRegistro)) {
+            New-Item -Path $oRegistro -Force | Out-Null
+        }
+        $oClaveReg = "$oNombre (TrueType)"
+        $oValorReg = [System.IO.Path]::GetFullPath($oRutaUsuario)
+        New-ItemProperty -Path $oRegistro -Name $oClaveReg -Value $oValorReg -PropertyType String -Force | Out-Null
+        Notificar-CambioFuentesWindows
     }
-    $oClaveReg = "$oNombre (TrueType)"
-    $oValorReg = [System.IO.Path]::GetFullPath($oRutaUsuario)
-    New-ItemProperty -Path $oRegistro -Name $oClaveReg -Value $oValorReg -PropertyType String -Force | Out-Null
 
-    Notificar-CambioFuentesWindows
-    Write-Host "[OK]   Fuente Font Awesome instalada para este usuario." -ForegroundColor Green
+    if ($oCopioPerfil) {
+        Write-Host "[OK]   Fuente Font Awesome instalada para este usuario." -ForegroundColor Green
+    } else {
+        Write-Host "[OK]   Font Awesome listo en App\fonts (perfil Windows sin actualizar; ver aviso arriba)." -ForegroundColor Green
+    }
 }
