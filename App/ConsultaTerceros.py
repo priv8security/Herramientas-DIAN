@@ -326,9 +326,15 @@ def CalcularDvNit(pNit):
 
 def NitSinDv(pNit):
     oDigitos = "".join(oCar for oCar in str(pNit) if oCar.isdigit())
-    if len(oDigitos) > 1 and CalcularDvNit(oDigitos[:-1]) == oDigitos[-1]:
-        return oDigitos[:-1]
-    return oDigitos
+    if len(oDigitos) <= 1:
+        return oDigitos
+    if CalcularDvNit(oDigitos[:-1]) != oDigitos[-1]:
+        return oDigitos
+    # Último dígito = DV de la parte anterior (ej. Excel pegó NIT+DV). No quitar si
+    # el número completo es el NIT real (ej. 890937070 → DV 7, no base 89093707 + DV 0).
+    if CalcularDvNit(oDigitos) != oDigitos[-1]:
+        return oDigitos
+    return oDigitos[:-1]
 
 # Función para extraer solo dígitos (sin quitar DV)
 
@@ -338,24 +344,14 @@ def SoloDigitosNit(pValor):
 # Función para explicar por qué la edición deja el mismo NIT base
 
 def MensajeEdicionNitSinCambio(pNitAnterior, pNitNuevo):
-    oBaseAnterior = NitSinDv(pNitAnterior)
-    oBaseNuevo = NitSinDv(pNitNuevo)
     oDigAnterior = SoloDigitosNit(pNitAnterior)
     oDigNuevo = SoloDigitosNit(pNitNuevo)
-    oDv = CalcularDvNit(oBaseAnterior)
-    oDvTxt = FormatearDvSalida(oDv)
     if oDigAnterior == oDigNuevo:
         return "Ingresaste el mismo NIT."
-    if oBaseAnterior == oBaseNuevo:
-        return (
-            f"El NIT base sigue siendo {oBaseAnterior} (DV {oDvTxt}).\n\n"
-            "En la base se guarda sin el dígito de verificación al final. "
-            f"Por ejemplo, {oBaseAnterior}{oDvTxt} y {oBaseAnterior} son el mismo tercero.\n\n"
-            "Para cambiar a otro tercero, escribe un NIT base distinto."
-        )
     return (
-        f"Tras normalizar, el NIT base no cambió (sigue {oBaseAnterior}).\n\n"
-        "Para usar otro tercero, escribe un NIT base distinto."
+        "El NIT en la base no cambió.\n\n"
+        "El NIT y el dígito de verificación (DV) se guardan por separado; "
+        "escribe solo el NIT en este cuadro, sin el DV al final."
     )
 
 # Función para convertir una fila SQLite en dict de tercero
@@ -468,22 +464,22 @@ def ListarFilasTercerosParaTabla():
         oConexion.close()
     oPorCanon = {}
     for oFila in oFilas:
-        oCanon = NitSinDv(oFila[0])
-        if not oCanon:
+        oNitFila = SoloDigitosNit(oFila[0])
+        if not oNitFila:
             continue
         oRegistro = {
-            "nit": oCanon,
-            "dv": FormatearDvSalida(oFila[1] or CalcularDvNit(oCanon)),
+            "nit": oNitFila,
+            "dv": FormatearDvSalida(oFila[1] or CalcularDvNit(oNitFila)),
             "razon_social": LimpiarRazonSocial(oFila[2] or ""),
             "estado": oFila[3] or "",
             "fecha_creacion": oFila[4] or "",
             "fecha_modificacion": oFila[5] or "",
         }
-        oActual = oPorCanon.get(oCanon)
+        oActual = oPorCanon.get(oNitFila)
         if oActual is None:
-            oPorCanon[oCanon] = oRegistro
+            oPorCanon[oNitFila] = oRegistro
             continue
-        oPuntajeNuevo = _PuntajeFilaTerceroParaCanonico(oFila, oCanon)
+        oPuntajeNuevo = _PuntajeFilaTerceroParaCanonico(oFila, oNitFila)
         oFilaActual = (
             oActual["nit"],
             oActual["dv"],
@@ -492,9 +488,9 @@ def ListarFilasTercerosParaTabla():
             oActual["fecha_creacion"],
             oActual["fecha_modificacion"],
         )
-        oPuntajeActual = _PuntajeFilaTerceroParaCanonico(oFilaActual, oCanon)
+        oPuntajeActual = _PuntajeFilaTerceroParaCanonico(oFilaActual, oNitFila)
         if oPuntajeNuevo >= oPuntajeActual:
-            oPorCanon[oCanon] = oRegistro
+            oPorCanon[oNitFila] = oRegistro
     oOrden = sorted(oPorCanon.keys(), key=lambda oClave: oClave.casefold())
     return [oPorCanon[oClave] for oClave in oOrden]
 
@@ -545,9 +541,9 @@ def TerceroRespuestaDesdeBd(pTerceroBd, pNitBase):
 # Función para persistir el resultado de una consulta DIAN
 
 def GuardarResultadoConsultaDian(pNit, pNitReferencia):
-    oNit = NitSinDv(pNit)
-    oDv = CalcularDvNit(oNit)
     oResultado = ConsultaTerceros(pNitReferencia)
+    oNit = SoloDigitosNit(oResultado["nit"])
+    oDv = oResultado["dv"]
     oRazonSocial = oResultado["razon_social"]
     if oRazonSocial:
         GuardarTercero(oNit, oDv, oRazonSocial, "ok", pNitReferencia)
@@ -689,8 +685,8 @@ def EliminarTerceroDeBd(pNit):
 
 def CambiarNitEnBd(pNitAnterior, pNitNuevo):
     InicializarDb()
-    oAnterior = NitSinDv(pNitAnterior)
-    oNuevo = NitSinDv(pNitNuevo)
+    oAnterior = SoloDigitosNit(pNitAnterior)
+    oNuevo = SoloDigitosNit(pNitNuevo)
     if not EsNitValido(oAnterior):
         raise ValueError(f"NIT actual inválido: {pNitAnterior}")
     if not EsNitValido(oNuevo):
@@ -724,7 +720,9 @@ def CambiarNitEnBd(pNitAnterior, pNitNuevo):
         for (oNitFila,) in oConexion.execute("SELECT nit FROM terceros").fetchall():
             if not oNitFila:
                 continue
-            if NitSinDv(oNitFila) == oNuevo and oNitFila not in oClavesViejas:
+            if SoloDigitosNit(oNitFila) == oNuevo and SoloDigitosNit(oNitFila) not in {
+                SoloDigitosNit(oC) for oC in oClavesViejas
+            }:
                 raise ValueError(f"Ya existe otro registro con el NIT {oNuevo}")
         oDvNuevo = CalcularDvNit(oNuevo)
         oAhora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -2461,9 +2459,9 @@ def MostrarMenuGui():
         oNuevo = simpledialog.askstring(
             "Editar NIT",
             f"NIT actual en la BD: {oNit}\n"
-            f"Dígito de verificación: {oDvActual}\n\n"
-            "Nuevo NIT base (sin DV al final). Si pegas el número con DV "
-            "(como en Excel), se tomará solo la parte base.",
+            f"Dígito de verificación (columna aparte): {oDvActual}\n\n"
+            "Nuevo NIT (solo el número del NIT, sin el DV al final). "
+            "El DV se recalcula y se guarda en su columna.",
             parent=oVentana,
             initialvalue=oNit,
         )
@@ -2641,7 +2639,7 @@ def CandidatosNumNitDian(oDigitos, oNitBase, oDv):
 def ConsultaTerceros(pNit):
     oUrl = "https://muisca.dian.gov.co/WebGestionmasiva/DefSelPublicacionesExterna.faces"
     oForm = "vistaSelPublicacionesExterna:formSelPublicacionesExterna"
-    oDigitos = "".join(oCar for oCar in str(pNit) if oCar.isdigit())
+    oDigitos = SoloDigitosNit(pNit)
     oNitBase = NitSinDv(oDigitos)
     oDv = CalcularDvNit(oNitBase)
 
@@ -2711,7 +2709,7 @@ def InicializarDb():
 # Función para insertar o actualizar un tercero (sin duplicar por NIT)
 
 def GuardarTercero(pNit, pDv, pRazonSocial, pEstado, pNitReferencia=None):
-    oNit = NitSinDv(pNit)
+    oNit = SoloDigitosNit(pNit)
     oRazon = LimpiarRazonSocial(pRazonSocial)
     oAhora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     oConexion = ConectarDb()
