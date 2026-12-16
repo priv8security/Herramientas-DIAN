@@ -1,4 +1,4 @@
-﻿"""Envío de incidentes a Telegram (PHP) y pregunta de WhatsApp al usuario."""
+"""Envío de incidentes a Telegram (PHP) y pregunta de WhatsApp al usuario."""
 import json
 import re
 import socket

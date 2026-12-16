@@ -1704,6 +1704,7 @@ def MostrarMenuGui():
         oCola = queue.Queue()
 
         class oEscritorLog(io.TextIOBase):
+
             def write(self, pTexto):
                 if pTexto:
                     oCola.put(("log", pTexto))

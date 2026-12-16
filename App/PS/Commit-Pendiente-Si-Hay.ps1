@@ -1,4 +1,4 @@
-﻿# Si existe git-commit-msg.txt en la raíz del repo, hace add (sin .env local) y commit.
+# Si existe git-commit-msg.txt en la raíz del repo, hace add (sin .env local) y commit.
 # Lo invoca Publicar-Main.bat antes de push. Con -Publicar incluye CheckForUpdates.txt.
 param([switch]$Publicar)
 $ErrorActionPreference = "Stop"

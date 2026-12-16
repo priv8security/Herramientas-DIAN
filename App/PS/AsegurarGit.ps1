@@ -1,4 +1,4 @@
-﻿# Git: delega en Install.ps1 (-SoloGit). La lógica vive solo en Install.ps1.
+# Git: delega en Install.ps1 (-SoloGit). La lógica vive solo en Install.ps1.
 param(
     [switch]$ModoConsola,
     [switch]$SinPausa

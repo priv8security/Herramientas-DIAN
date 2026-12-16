@@ -1,4 +1,4 @@
-﻿"""Mensaje configurable en la GUI (p. ej. donación), desde URL en .env."""
+"""Mensaje configurable en la GUI (p. ej. donación), desde URL en .env."""
 import html
 import queue
 import re

@@ -1,4 +1,4 @@
-﻿# Herramientas DIAN — Instalador autocontenido (un solo .ps1 para el cliente).
+# Herramientas DIAN — Instalador autocontenido (un solo .ps1 para el cliente).
 # Incluye la lógica de Git (antes AsegurarGit.ps1). Check.bat usa -SoloGit vía AsegurarGit.ps1.
 # Win8+: PowerShell 5.1, certutil, WebClient, Git for Windows. Sin otros .ps1 en el arranque.
 param(
@@ -11,6 +11,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 # --- Utilidades HTTP / PowerShell (incorporadas; antes UtilidadesNativas.ps1) ---
+
 function Habilitar-TlsParaDescargasHttp {
     $oFlags = 0
     foreach ($oNombre in @("Tls", "Tls11", "Tls12")) {

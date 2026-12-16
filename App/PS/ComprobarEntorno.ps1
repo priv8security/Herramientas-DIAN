@@ -1,4 +1,4 @@
-﻿# Comprobación: estructura, .env, Python, pip, Git y caché offline (Win8+: PS System32, certutil, WebClient).
+# Comprobación: estructura, .env, Python, pip, Git y caché offline (Win8+: PS System32, certutil, WebClient).
 param(
     [switch]$ModoConsola
 )

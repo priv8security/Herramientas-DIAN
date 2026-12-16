@@ -1,4 +1,4 @@
-﻿# Comprueba Python, lo instala si falta (UAC). Descargas: UtilidadesNativas (certutil + WebClient, Win8+).
+# Comprueba Python, lo instala si falta (UAC). Descargas: UtilidadesNativas (certutil + WebClient, Win8+).
 param(
     [switch]$ModoConsola
 )

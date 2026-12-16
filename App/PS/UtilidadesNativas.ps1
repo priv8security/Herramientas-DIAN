@@ -1,4 +1,4 @@
-﻿# Utilidades solo con componentes de Windows (Win8+): certutil, System.Net.WebClient,
+# Utilidades solo con componentes de Windows (Win8+): certutil, System.Net.WebClient,
 # Windows PowerShell en %SystemRoot%\System32\... (sin winget, sin pwsh 7, sin modulos externos).
 
 function Habilitar-TlsParaDescargasHttp {

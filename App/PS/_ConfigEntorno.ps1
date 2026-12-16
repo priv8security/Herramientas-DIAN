@@ -1,4 +1,4 @@
-﻿# Versiones y URLs compartidas (Check.bat / AsegurarEntorno.ps1 / caché de instaladores).
+# Versiones y URLs compartidas (Check.bat / AsegurarEntorno.ps1 / caché de instaladores).
 
 $script:DianVersionPython = "3.13.11"
 $script:DianNombreInstaladorPython = "python-$($script:DianVersionPython)-amd64.exe"

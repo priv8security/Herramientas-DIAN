@@ -1,4 +1,4 @@
-﻿"""Lectura y escritura de .env (compartido por consulta terceros y actualización git)."""
+"""Lectura y escritura de .env (compartido por consulta terceros y actualización git)."""
 from pathlib import Path
 
 class ConfigEnv:
