@@ -2,6 +2,7 @@ import argparse
 import contextlib
 import io
 import queue
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
 import shutil
 import sqlite3
@@ -69,6 +70,8 @@ _oCacheReemplazosCaracteresMtime = None
 oDbTimeout = 30
 oProgresoInstalacion = None
 oClaveCarpetaAppEnv = ConfigEnv.CLAVE_CARPETA_APP
+oConsultaHilosPorDefecto = 5
+oConsultaHilosMaximo = 32
 
 def LeerArchivoEnv(pRutaArchivo):
     return ConfigEnv.leer_archivo(pRutaArchivo)
@@ -80,6 +83,25 @@ def RutaArchivoEnv():
         if oCandidato.is_file():
             return oCandidato
     return oDirectorio / ".env"
+
+def _HilosConsultaDianDesdeEnv(pClave):
+    oVariables = LeerArchivoEnv(RutaArchivoEnv())
+    oValor = (oVariables.get(pClave) or "").strip()
+    if not oValor:
+        return oConsultaHilosPorDefecto
+    try:
+        oHilos = int(oValor)
+    except ValueError:
+        return oConsultaHilosPorDefecto
+    return max(1, min(oHilos, oConsultaHilosMaximo))
+
+
+def HilosMasivaDesdeEnv():
+    return _HilosConsultaDianDesdeEnv(ConfigEnv.CLAVE_MASIVA_HILOS)
+
+
+def HilosReconsultaDesdeEnv():
+    return _HilosConsultaDianDesdeEnv(ConfigEnv.CLAVE_RECONSULTA_HILOS)
 
 # Función para normalizar la ruta del .env a la carpeta que contiene ConsultaTerceros.py
 
@@ -2123,7 +2145,9 @@ def MostrarMenuGui():
         if not oContenido.strip():
             messagebox.showwarning("Consulta masiva", "Pega o escribe al menos un NIT.")
             return
-        AnexarLog("--- Consulta masiva (desde ventana) ---")
+        AnexarLog(
+            f"--- Consulta masiva ({HilosMasivaDesdeEnv()} hilos; desde ventana) ---"
+        )
 
         def oTerminarMasiva(_):
             oCallbacksBd["refrescar"]()
@@ -2154,7 +2178,9 @@ def MostrarMenuGui():
             parent=oVentana,
         ):
             return
-        AnexarLog("--- Reconsultar DB (forzar DIAN en todos los registros) ---")
+        AnexarLog(
+            f"--- Reconsultar DB ({HilosReconsultaDesdeEnv()} hilos; forzar DIAN en todos) ---"
+        )
 
         def oTerminarReconsulta(pResumen):
             oCallbacksBd["refrescar"]()
@@ -3124,6 +3150,69 @@ def CargarNitsDesdeArchivo(pRuta=None):
         raise FileNotFoundError(f"No existe el archivo de consulta: {oRuta}")
     return CargarNitsDesdeTexto(oRuta.read_text(encoding="utf-8"))
 
+def _ConsultarUnNitMasivaEnDian(pNit):
+    import requests
+
+    try:
+        oResultado = ObtenerTercero(pNit)
+        oNitBase = oResultado["nit"]
+        oDv = oResultado["dv"]
+        oRazonSocial = oResultado["razon_social"]
+        if oRazonSocial:
+            return {
+                "ok": True,
+                "mensaje": f"OK  NIT {oNitBase}-{oDv}: {oRazonSocial}",
+                "log_error": None,
+            }
+        oMensaje = f"Fallo NIT {oNitBase}-{oDv}: la DIAN no devolvió razón social"
+        return {"ok": False, "mensaje": oMensaje, "log_error": oMensaje}
+    except Exception as oError:
+        oNitBase = NitSinDv(pNit)
+        oDv = CalcularDvNit(oNitBase)
+        if isinstance(oError, requests.RequestException):
+            GuardarTercero(oNitBase, oDv, "", "error_red", pNit)
+            oMensaje = f"Fallo NIT {oNitBase}-{oDv}: error de conexión — {oError}"
+            return {"ok": False, "mensaje": oMensaje, "log_error": oMensaje}
+        GuardarTercero(oNitBase, oDv, "", "error", pNit)
+        oMensaje = f"Fallo NIT {oNitBase}-{oDv}: {oError}"
+        return {
+            "ok": False,
+            "mensaje": oMensaje,
+            "log_error": f"{oMensaje}\n{traceback.format_exc()}",
+        }
+
+
+def _ReconsultarUnNitEnDian(pNit):
+    import requests
+
+    try:
+        oResultado = ForzarTerceroDesdeDian(pNit)
+        oNitBase = oResultado["nit"]
+        oDv = oResultado["dv"]
+        oRazonSocial = oResultado["razon_social"]
+        if oRazonSocial:
+            return {
+                "ok": True,
+                "mensaje": f"OK  NIT {oNitBase}-{oDv}: {oRazonSocial}",
+                "log_error": None,
+            }
+        oMensaje = f"Fallo NIT {oNitBase}-{oDv}: la DIAN no devolvió razón social"
+        return {"ok": False, "mensaje": oMensaje, "log_error": oMensaje}
+    except Exception as oError:
+        oNitBase = NitSinDv(pNit)
+        oDv = CalcularDvNit(oNitBase)
+        if isinstance(oError, requests.RequestException):
+            GuardarTercero(oNitBase, oDv, "", "error_red", pNit)
+            oMensaje = f"Fallo NIT {oNitBase}-{oDv}: error de conexión — {oError}"
+            return {"ok": False, "mensaje": oMensaje, "log_error": oMensaje}
+        GuardarTercero(oNitBase, oDv, "", "error", pNit)
+        oMensaje = f"Fallo NIT {oNitBase}-{oDv}: {oError}"
+        return {
+            "ok": False,
+            "mensaje": oMensaje,
+            "log_error": f"{oMensaje}\n{traceback.format_exc()}",
+        }
+
 # Función para consultar en lote los NIT y persistir en la base de datos
 
 def ProcesarConsultasMasivas(pTextoNits=None):
@@ -3156,7 +3245,7 @@ def ProcesarConsultasMasivas(pTextoNits=None):
         RegistrarError(oMensaje, "Consulta masiva")
         return
 
-    NotificarProgreso(f"Consultando {len(oNits)} NIT en la DIAN...")
+    oPendientes = []
     oIndice = 0
     for oNit in oNits:
         oIndice += 1
@@ -3169,35 +3258,32 @@ def ProcesarConsultasMasivas(pTextoNits=None):
             )
             NotificarProgreso(oMensaje)
             continue
-        NotificarProgreso(f"Consultando NIT {oIndice}/{len(oNits)}: {oNit}...")
-        try:
-            oResultado = ObtenerTercero(oNit)
-            oNitBase = oResultado["nit"]
-            oDv = oResultado["dv"]
-            oRazonSocial = oResultado["razon_social"]
-            if oRazonSocial:
-                print(f"OK  NIT {oNitBase}-{oDv}: {oRazonSocial}")
-            else:
-                oMensaje = (
-                    f"Fallo NIT {oNitBase}-{oDv}: la DIAN no devolvió razón social"
-                )
-                print(oMensaje)
-                RegistrarError(oMensaje, "Consulta masiva")
-        except Exception as oError:
-            import requests
+        oPendientes.append(oNit)
 
-            oNitBase = NitSinDv(oNit)
-            oDv = CalcularDvNit(oNitBase)
-            if isinstance(oError, requests.RequestException):
-                GuardarTercero(oNitBase, oDv, "", "error_red", oNit)
-                oMensaje = f"Fallo NIT {oNitBase}-{oDv}: error de conexión — {oError}"
-                print(oMensaje)
-                RegistrarError(oMensaje, "Consulta masiva")
-                continue
-            GuardarTercero(oNitBase, oDv, "", "error", oNit)
-            oMensaje = f"Fallo NIT {oNitBase}-{oDv}: {oError}"
-            print(oMensaje)
-            RegistrarError(f"{oMensaje}\n{traceback.format_exc()}", "Consulta masiva")
+    if not oPendientes:
+        NotificarProgreso("Todos los NIT ya estaban en la base; no hubo consultas a la DIAN.")
+        return
+
+    oHilos = min(HilosMasivaDesdeEnv(), len(oPendientes))
+    NotificarProgreso(
+        f"Consultando {len(oPendientes)} NIT en la DIAN ({oHilos} hilos en paralelo)..."
+    )
+    oCompletados = 0
+    oCandado = threading.Lock()
+
+    with ThreadPoolExecutor(max_workers=oHilos) as oEjecutor:
+        oFuturos = [
+            oEjecutor.submit(_ConsultarUnNitMasivaEnDian, oNit) for oNit in oPendientes
+        ]
+        for oFuturo in as_completed(oFuturos):
+            oItem = oFuturo.result()
+            with oCandado:
+                oCompletados += 1
+                oNum = oCompletados
+            NotificarProgreso(f"Consulta masiva {oNum}/{len(oPendientes)}...")
+            print(oItem["mensaje"])
+            if not oItem["ok"] and oItem.get("log_error"):
+                RegistrarError(oItem["log_error"], "Consulta masiva")
 
 # Función para volver a consultar la DIAN de cada NIT en BD y guardar los cambios
 
@@ -3215,50 +3301,40 @@ def ProcesarReconsultaBd():
         RegistrarLog(oMensaje, "Reconsultar DB", "AVISO")
         return {"total": 0, "ok": 0, "fallos": 0}
 
+    oHilos = min(HilosReconsultaDesdeEnv(), len(oNits))
     NotificarProgreso(
-        f"Reconsultando {len(oNits)} NIT en la DIAN (se actualiza la base de datos)..."
+        f"Reconsultando {len(oNits)} NIT en la DIAN ({oHilos} hilos, se actualiza la base)..."
     )
     oOk = 0
     oFallos = 0
-    for oIndice, oNit in enumerate(oNits, start=1):
-        NotificarProgreso(f"Reconsultando {oIndice}/{len(oNits)}: NIT {oNit}...")
-        try:
-            oResultado = ForzarTerceroDesdeDian(oNit)
-            oNitBase = oResultado["nit"]
-            oDv = oResultado["dv"]
-            oRazonSocial = oResultado["razon_social"]
-            if oRazonSocial:
-                print(f"OK  NIT {oNitBase}-{oDv}: {oRazonSocial}")
-                oOk += 1
+    oCompletados = 0
+    oCandado = threading.Lock()
+
+    with ThreadPoolExecutor(max_workers=oHilos) as oEjecutor:
+        oFuturos = [oEjecutor.submit(_ReconsultarUnNitEnDian, oNit) for oNit in oNits]
+        for oFuturo in as_completed(oFuturos):
+            oItem = oFuturo.result()
+            with oCandado:
+                oCompletados += 1
+                oNum = oCompletados
+            NotificarProgreso(f"Reconsultando {oNum}/{len(oNits)}...")
+            print(oItem["mensaje"])
+            if oItem["ok"]:
+                with oCandado:
+                    oOk += 1
             else:
-                oMensaje = (
-                    f"Fallo NIT {oNitBase}-{oDv}: la DIAN no devolvió razón social"
-                )
-                print(oMensaje)
-                RegistrarError(oMensaje, "Reconsultar DB")
-                oFallos += 1
-        except Exception as oError:
-            import requests
+                with oCandado:
+                    oFallos += 1
+                if oItem.get("log_error"):
+                    RegistrarError(oItem["log_error"], "Reconsultar DB")
 
-            oNitBase = NitSinDv(oNit)
-            oDv = CalcularDvNit(oNitBase)
-            if isinstance(oError, requests.RequestException):
-                GuardarTercero(oNitBase, oDv, "", "error_red", oNit)
-                oMensaje = f"Fallo NIT {oNitBase}-{oDv}: error de conexión — {oError}"
-                print(oMensaje)
-                RegistrarError(oMensaje, "Reconsultar DB")
-                oFallos += 1
-                continue
-            GuardarTercero(oNitBase, oDv, "", "error", oNit)
-            oMensaje = f"Fallo NIT {oNitBase}-{oDv}: {oError}"
-            print(oMensaje)
-            RegistrarError(f"{oMensaje}\n{traceback.format_exc()}", "Reconsultar DB")
-            oFallos += 1
-
-    oResumen = f"Reconsulta finalizada: {oOk} OK, {oFallos} con problemas, {len(oNits)} en total."
+    oResumen = (
+        f"Reconsulta finalizada ({oHilos} hilos): {oOk} OK, {oFallos} con problemas, "
+        f"{len(oNits)} en total."
+    )
     print(oResumen)
     NotificarProgreso(oResumen)
-    return {"total": len(oNits), "ok": oOk, "fallos": oFallos}
+    return {"total": len(oNits), "ok": oOk, "fallos": oFallos, "hilos": oHilos}
 
 # Función para comprobar e instalar dependencias pip del proyecto
 
