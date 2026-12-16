@@ -1706,9 +1706,12 @@ def NombreEquipoGui():
 
 
 def TextoEtiquetaVersionInstaladaGui():
-    return (
-        f"Versión instalada: v{TextoVersionInstaladaGui()} — Equipo: {NombreEquipoGui()}"
-    )
+    return f"v{TextoVersionInstaladaGui()}"
+
+
+def ActualizarCabeceraEquipoVersionGui(pEtiquetaEquipo, pEtiquetaVersion):
+    pEtiquetaEquipo.configure(text=NombreEquipoGui())
+    pEtiquetaVersion.configure(text=TextoEtiquetaVersionInstaladaGui())
 
 
 def ReiniciarProcesoGuiTrasActualizacion():
@@ -1823,7 +1826,7 @@ def MostrarMenuGui():
             )
             ReiniciarProcesoGuiTrasActualizacion()
             return
-        oEtiquetaVersion.configure(text=TextoEtiquetaVersionInstaladaGui())
+        ActualizarCabeceraEquipoVersionGui(oEtiquetaEquipo, oEtiquetaVersion)
         if oResultado and oResultado.get("motivo") == "error_git":
             oError = (oResultado.get("error") or "No se pudo descargar la actualización.").strip()
             messagebox.showwarning(
@@ -1839,13 +1842,22 @@ def MostrarMenuGui():
 
     oTitulo = tk.Label(oTabConsulta, text="Herramientas DIAN — Consulta terceros", font=("Segoe UI", 12, "bold"))
     oTitulo.pack(anchor=tk.W, pady=(0, 2))
+    oMarcoCabeceraEquipo = tk.Frame(oTabConsulta)
+    oMarcoCabeceraEquipo.pack(anchor=tk.W, pady=(0, 4))
+    oEtiquetaEquipo = tk.Label(
+        oMarcoCabeceraEquipo,
+        text=NombreEquipoGui(),
+        font=("Segoe UI", 9),
+        fg="#555555",
+    )
+    oEtiquetaEquipo.pack(anchor=tk.W)
     oEtiquetaVersion = tk.Label(
-        oTabConsulta,
+        oMarcoCabeceraEquipo,
         text=TextoEtiquetaVersionInstaladaGui(),
         font=("Segoe UI", 9),
         fg="#555555",
     )
-    oEtiquetaVersion.pack(anchor=tk.W, pady=(0, 0))
+    oEtiquetaVersion.pack(anchor=tk.W)
 
     oEstado = tk.Label(oTabConsulta, text="", font=("Segoe UI", 10), fg="#333333")
 
@@ -1940,8 +1952,14 @@ def MostrarMenuGui():
         pLado=tk.RIGHT,
     )
 
-    oLog = scrolledtext.ScrolledText(oTabConsulta, height=9, wrap=tk.WORD, font=("Consolas", 10))
-    oLog.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
+    oAltoLineasRegistroGui = 8
+    oLog = scrolledtext.ScrolledText(
+        oTabConsulta,
+        height=oAltoLineasRegistroGui,
+        wrap=tk.WORD,
+        font=("Consolas", 10),
+    )
+    oLog.pack(fill=tk.X, expand=False, pady=(0, 6))
     oColorTextoLog = "#000000"
     oColorPlaceholderLog = "#888888"
     oMostrandoPlaceholderLog = False
@@ -2181,8 +2199,9 @@ def MostrarMenuGui():
         CargarCuadroNitsDesdeArchivo()
         AnexarLog(f"Contenido borrado. Archivo actualizado: {oArchivoNits}")
 
+    tk.Frame(oTabConsulta).pack(fill=tk.BOTH, expand=True)
     oMarcoBotones = tk.Frame(oTabConsulta)
-    oMarcoBotones.pack(fill=tk.X)
+    oMarcoBotones.pack(fill=tk.X, side=tk.BOTTOM)
 
     def _BotonAccion(pMarco, pClaveIcono, pTexto, pComando, pLado=tk.LEFT, pPadx=(0, 6)):
         return CrearBotonGuiConIcono(
