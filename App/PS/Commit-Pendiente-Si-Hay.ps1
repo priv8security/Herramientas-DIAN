@@ -20,12 +20,20 @@ if (-not $Publicar) {
 }
 & $oGit reset HEAD -- @oExcluir 2>$null | Out-Null
 Get-ChildItem -LiteralPath (Join-Path $oRaiz "Log") -Filter "*.log" -File -ErrorAction SilentlyContinue | ForEach-Object {
-    & $oGit rm --cached -f -- ("Log/" + $_.Name) 2>$null | Out-Null
+    $oRel = "Log/" + $_.Name
+    $oTracked = & $oGit ls-files -- $oRel 2>$null
+    if ($oTracked) {
+        cmd /c "`"$oGit`" rm --cached -f -- `"$oRel`" 2>nul"
+    }
 }
 Get-ChildItem -LiteralPath (Join-Path $oRaiz "BK") -File -ErrorAction SilentlyContinue | Where-Object {
     $_.Name -ne ".gitkeep"
 } | ForEach-Object {
-    & $oGit rm --cached -f -- ("BK/" + $_.Name) 2>$null | Out-Null
+    $oRel = "BK/" + $_.Name
+    $oTracked = & $oGit ls-files -- $oRel 2>$null
+    if ($oTracked) {
+        cmd /c "`"$oGit`" rm --cached -f -- `"$oRel`" 2>nul"
+    }
 }
 & $oGit diff --cached --quiet
 if ($LASTEXITCODE -eq 0) {

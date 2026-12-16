@@ -1831,6 +1831,7 @@ def MostrarMenuGui():
                 f"No se pudo actualizar.\n\n{oError}\n\nSe continúa con la versión actual.",
                 parent=oVentana,
             )
+            _PreguntarContactoTrasErrorGui()
         CentrarVentanaTk(oVentana)
         oVentana.deiconify()
         EnfocarVentanaTk(oVentana)
@@ -3088,6 +3089,11 @@ def RevisarActualizacionAlInicio(pUsarVentana=False, pVentanaPadre=None):
         pUsarVentana=pUsarVentana,
         pVentanaPadre=pVentanaPadre,
     )
+    if oResultado and oResultado.get("motivo") == "error_git":
+        oError = (oResultado.get("error") or "No se pudo descargar la actualización.").strip()
+        RegistrarError(oError, "Actualización git")
+        if not pUsarVentana:
+            _PreguntarContactoTrasErrorGui()
     if not pUsarVentana:
         actualizacion.InformarResultadoActualizacion(oResultado)
     return oResultado
