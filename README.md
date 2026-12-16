@@ -46,7 +46,7 @@ Se sincroniza el repo con git. **No se sustituye**:
 
 | Archivo | Motivo |
 |---------|--------|
-| `App/DB/TercerosDIAN.db` | Datos de terceros de ese PC (ignorado en git + respaldo antes de cada `git reset`) |
+| `App/DB/TercerosDIAN.db` | Datos de terceros de ese PC (en git para la **primera** descarga; en **actualizaciones** se respalda y restaura, no se sustituye por la del remoto) |
 | `.env` | Rutas y URLs locales |
 | `Log/`, `BK/` | Generados en uso |
 
@@ -100,7 +100,7 @@ El cliente hace **`git fetch`** y lee `CheckForUpdates.txt` del commit remoto (`
 
 Así se actualizan **todos** los archivos versionados del repo (README, `ReemplazarCaracteresEspeciales.txt`, etc.).
 
-El repo incluye **`.env`**, **`App/DB/TercerosDIAN.db`** y rutas en **`App/PS/asegurar_*.cmd`** para que un `clone` o actualización por git traiga el proyecto completo. En cada PC solo se conserva localmente tu **`CheckForUpdates.txt`** (preferencia `SI` / versión instalada). En `.gitignore` quedan solo `__pycache__` y `App/PS/CacheInstaladores/`.
+El repo incluye **`.env`**, **`App/DB/TercerosDIAN.db`** de ejemplo y el resto del proyecto para que la **primera** descarga (`Install.bat` / `--instalar-inicial`) traiga el árbol completo. En **actualizaciones** (`ConsultaTerceros.bat`) el `git reset` no sustituye tu base SQLite ni tu `.env` / `NITConsulta.txt`; sí se conserva tu **`CheckForUpdates.txt`** local (preferencia `SI` / versión instalada). En `.gitignore` quedan solo `__pycache__`, `App/PS/CacheInstaladores/` y los `asegurar_*.cmd` generados en cada PC.
 
 En **GitHub**, el archivo lleva una línea con la versión publicada, por ejemplo `v1.0.1` (sin `UPDATE|`). Si cambia esa línea, el cliente detecta nueva versión.
 

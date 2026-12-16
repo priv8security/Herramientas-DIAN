@@ -340,9 +340,16 @@ function Asegurar-GitInstalado {
 }
 
 function Respaldar-ArchivosCliente {
-    param([string]$Carpeta)
+    param(
+        [string]$Carpeta,
+        [bool]$EsActualizacion = $false
+    )
     $oMapa = @{}
-    foreach ($oRel in @(".env", "App\DB\TercerosDIAN.db")) {
+    $oRelativas = @()
+    if ($EsActualizacion) {
+        $oRelativas = @(".env", "NITConsulta.txt", "App\DB\TercerosDIAN.db")
+    }
+    foreach ($oRel in $oRelativas) {
         $oRuta = Join-Path $Carpeta $oRel
         if (-not (Test-Path -LiteralPath $oRuta)) { continue }
         $oTmp = [System.IO.Path]::GetTempFileName()
@@ -437,9 +444,10 @@ function Sincronizar-ProyectoEnCarpeta {
         [string]$Branch
     )
 
-    $oRespaldos = Respaldar-ArchivosCliente -Carpeta $Carpeta
+    $oEsActualizacion = Test-Path -LiteralPath (Join-Path $Carpeta ".git")
+    $oRespaldos = Respaldar-ArchivosCliente -Carpeta $Carpeta -EsActualizacion:$oEsActualizacion
     try {
-        if (Test-Path -LiteralPath (Join-Path $Carpeta ".git")) {
+        if ($oEsActualizacion) {
             Write-Host "Repositorio local detectado: actualizando con git fetch..."
             Push-Location -LiteralPath $Carpeta
             try {

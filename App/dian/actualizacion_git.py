@@ -10,8 +10,13 @@ from dian.config_env import ConfigEnv
 oClaveRepoUrl = ConfigEnv.CLAVE_REPO_URL
 oClaveGitBranch = ConfigEnv.CLAVE_GIT_BRANCH
 oNombreCmdGit = "asegurar_git.cmd"
-oRutasPreservarEnCliente = (
+oRutasPreservarSiempreEnCliente = (
     "CheckForUpdates.txt",
+)
+oRutasPreservarSoloEnActualizacion = (
+    ".env",
+    "NITConsulta.txt",
+    "App/DB/TercerosDIAN.db",
 )
 oArchivosSoloDesarrollo = ("Publicar-Main.bat",)
 oNombreEstadoLocal = "version_local.json"
@@ -319,9 +324,12 @@ def AsegurarRemoteGit(pGit, pRaiz, pRepoUrl):
 
 # Función para copiar a temporal preferencias locales antes de git reset
 
-def RespaldarArchivosCliente(pRaiz):
+def RespaldarArchivosCliente(pRaiz, pEsActualizacion=False):
+    oRutas = list(oRutasPreservarSiempreEnCliente)
+    if pEsActualizacion:
+        oRutas.extend(oRutasPreservarSoloEnActualizacion)
     oRespaldos = {}
-    for oRel in oRutasPreservarEnCliente:
+    for oRel in oRutas:
         oRuta = pRaiz / oRel.replace("/", os_sep())
         if not oRuta.is_file():
             continue
@@ -384,7 +392,7 @@ def EjecutarFetchRemoto(pRaiz, pRepoUrl, pBranch, pGit):
 
 # Función para alinear el árbol de trabajo con el remoto (conserva CheckForUpdates.txt local)
 
-def SincronizarConGit(pRaiz, pRepoUrl, pBranch, pGit, pAplicarCambios):
+def SincronizarConGit(pRaiz, pRepoUrl, pBranch, pGit, pAplicarCambios, pEsActualizacion=False):
     oFetchInfo = EjecutarFetchRemoto(pRaiz, pRepoUrl, pBranch, pGit)
     oFetch = oFetchInfo["commit"]
 
@@ -396,7 +404,7 @@ def SincronizarConGit(pRaiz, pRepoUrl, pBranch, pGit, pAplicarCambios):
 
     pRaiz = Path(pRaiz).resolve()
 
-    oRespaldos = RespaldarArchivosCliente(pRaiz)
+    oRespaldos = RespaldarArchivosCliente(pRaiz, pEsActualizacion=pEsActualizacion)
     try:
         oCode, _, oErr = EjecutarGit(pGit, ["checkout", "-B", pBranch, "FETCH_HEAD"], pRaiz)
         if oCode != 0:
@@ -439,6 +447,7 @@ def InstalarDesdeGitRemoto(
             oBranch,
             oGit,
             pAplicarCambios=False,
+            pEsActualizacion=False,
         )
     except Exception as oError:
         return {"actualizado": False, "motivo": "error_git", "error": str(oError)}
@@ -468,6 +477,7 @@ def InstalarDesdeGitRemoto(
             oBranch,
             oGit,
             pAplicarCambios=True,
+            pEsActualizacion=False,
         )
     except Exception as oError:
         return {
@@ -598,6 +608,7 @@ def VerificarYActualizarSiAplica(
             oBranch,
             oGit,
             pAplicarCambios=True,
+            pEsActualizacion=True,
         )
     except Exception as oError:
         return {
