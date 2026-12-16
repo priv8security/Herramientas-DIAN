@@ -1641,8 +1641,23 @@ def TextoVersionInstaladaGui():
     return oVersion or "?"
 
 
+def NombreEquipoGui():
+    import os
+    import socket
+
+    oNombre = (os.environ.get("COMPUTERNAME") or os.environ.get("HOSTNAME") or "").strip()
+    if oNombre:
+        return oNombre
+    try:
+        return (socket.gethostname() or "?").strip()
+    except OSError:
+        return "?"
+
+
 def TextoEtiquetaVersionInstaladaGui():
-    return f"Versión instalada: v{TextoVersionInstaladaGui()}"
+    return (
+        f"Versión instalada: v{TextoVersionInstaladaGui()} — Equipo: {NombreEquipoGui()}"
+    )
 
 
 def ReiniciarProcesoGuiTrasActualizacion():
