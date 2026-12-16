@@ -5,7 +5,8 @@ param(
     [switch]$ModoConsola,
     [switch]$SinConfirmacion,
     [switch]$SoloGit,
-    [switch]$SinPausa
+    [switch]$SinPausa,
+    [switch]$Reinstalar
 )
 
 $ErrorActionPreference = "Stop"
@@ -132,6 +133,7 @@ function Relanzar-ConBypassSiHaceFalta {
     if ($SinConfirmacion) { $oArgs += "-SinConfirmacion" }
     if ($SoloGit) { $oArgs += "-SoloGit" }
     if ($SinPausa) { $oArgs += "-SinPausa" }
+    if ($Reinstalar) { $oArgs += "-Reinstalar" }
     $oProc = Start-Process -FilePath $oPs -ArgumentList $oArgs -Wait -PassThru
     exit $(if ($null -ne $oProc.ExitCode) { $oProc.ExitCode } else { 0 })
 }
@@ -159,6 +161,11 @@ $script:oInstaladorCache = $null
 
 function CarpetaProyectoPresenteEnDisco {
     return Test-Path -LiteralPath (Join-Path $script:DianApp "ConsultaTerceros.py")
+}
+
+function ProyectoYaInstaladoEnDisco {
+    if (CarpetaProyectoPresenteEnDisco) { return $true }
+    return Test-Path -LiteralPath (Join-Path $script:DianRaiz ".git")
 }
 
 function Resolver-RutasCacheGit {
@@ -515,6 +522,27 @@ if ($SoloGit) {
         Read-Host "Pulse Enter para cerrar"
     }
     exit $script:oCodigoSalida
+}
+
+if ($Reinstalar) {
+    $env:DIAN_REINSTALAR = "1"
+}
+
+if (-not $SoloGit) {
+    if ((ProyectoYaInstaladoEnDisco) -and $env:DIAN_REINSTALAR -ne "1" -and -not $Reinstalar) {
+        Write-Host ""
+        Write-Host "[Install.ps1] El proyecto ya está instalado en:" -ForegroundColor Yellow
+        Write-Host "  $oDestino"
+        Write-Host ""
+        Write-Host "Use ConsultaTerceros.bat para abrir la aplicación." -ForegroundColor Cyan
+        Write-Host "Las actualizaciones van desde la app o con Check.bat." -ForegroundColor Cyan
+        Write-Host "Reinstalación explícita: Install.bat REINSTALAR"
+        Write-Host ""
+        if ($ModoConsola) {
+            Read-Host "Pulse Enter para cerrar"
+        }
+        exit 0
+    }
 }
 
 Escribir-Titulo "Herramientas DIAN  - Instalar"

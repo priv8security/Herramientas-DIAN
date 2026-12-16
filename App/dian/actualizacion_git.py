@@ -500,7 +500,9 @@ def VerificarYActualizarSiAplica(
     oEnv = ConfigEnv.leer_raiz(pDirectorioRaiz)
     oRepoUrl, oBranch = RepoYBranchDesdeConfig(oEnv)
     oAutoActualizar, _ = LeerConfigClickOnce(pDirectorioRaiz)
-    if oAutoActualizar and pForzarPregunta:
+    # SI en CheckForUpdates solo auto-actualiza en consola; en GUI siempre preguntar
+    # (git reset --hard molesta ventanas del Explorador abiertas en la carpeta del proyecto).
+    if oAutoActualizar and pForzarPregunta and not pUsarVentana:
         pForzarPregunta = False
 
     if not oRepoUrl:

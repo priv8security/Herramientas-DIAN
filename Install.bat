@@ -19,6 +19,27 @@ if exist "%SystemRoot%\System32\chcp.com" (
 set "RAIZ=%~dp0"
 if "%RAIZ:~-1%"=="\" set "RAIZ=%RAIZ:~0,-1%"
 
+if /I "%~1"=="REINSTALAR" set "DIAN_REINSTALAR=1"
+
+if exist "%RAIZ%\App\ConsultaTerceros.py" if /I not "%~1"=="REINSTALAR" (
+    echo.
+    echo [Install.bat] El programa ya esta instalado en esta carpeta.
+    echo             Abra ConsultaTerceros.bat  ^(no vuelva a ejecutar Install.bat^).
+    echo             Para reinstalar de forma explicita: Install.bat REINSTALAR
+    echo.
+    pause
+    exit /b 0
+)
+if exist "%RAIZ%\.git" if /I not "%~1"=="REINSTALAR" (
+    echo.
+    echo [Install.bat] Hay repositorio git aqui. Install.bat no se ejecutara por error.
+    echo             Use ConsultaTerceros.bat o actualice desde la aplicacion.
+    echo             Reinstalacion forzada: Install.bat REINSTALAR
+    echo.
+    pause
+    exit /b 0
+)
+
 REM Solo restos del bootstrap (nunca rd /s /q: cerraria ventanas del Explorador abiertas).
 del /f /q "%RAIZ%\Install.ps1" 2>nul
 del /f /q "%RAIZ%\Install-RepararEncoding.ps1" 2>nul
@@ -74,7 +95,9 @@ if exist "%REPARAR%" (
 
 "%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -Command "if(Test-Path -LiteralPath '%PS1_SHORT%'){Unblock-File -LiteralPath '%PS1_SHORT%' -ErrorAction SilentlyContinue}"
 
-"%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%PS1_SHORT%" -ModoConsola
+set "PS1_ARGS=-ModoConsola"
+if defined DIAN_REINSTALAR set "PS1_ARGS=%PS1_ARGS% -Reinstalar"
+"%DIAN_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%PS1_SHORT%" %PS1_ARGS%
 set "ERR=%ERRORLEVEL%"
 
 echo.

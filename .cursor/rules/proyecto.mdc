@@ -8,4 +8,4 @@ alwaysApply: true
 
 - Trabajar **únicamente** dentro de `Herramientas DIAN/` (esta carpeta). No leer, editar ni enlazar rutas fuera salvo petición explícita de Helena.
 - **`Install.ps1`:** en repo UTF-8 **sin** BOM; comentarios iniciales solo ASCII sin parentesis. `Install.bat` baja `Install-RepararEncoding.ps1` y deja un solo BOM antes de ejecutar.
-- **Explorador / carpetas abiertas:** en `.bat`/`.ps1` **no** usar `rd /s /q`, `rmdir /s` ni borrados masivos en la carpeta de instalacion. Solo quitar archivos concretos del bootstrap (`Install.ps1`, etc.). No `taskkill explorer`. Las actualizaciones git no deben asumir que cerraremos ventanas del usuario.
+- **Explorador / carpetas abiertas:** en `.bat`/`.ps1` **no** usar `rd /s /q`, `rmdir /s` ni borrados masivos. `Install.bat` debe **abortar** si ya hay `App\ConsultaTerceros.py` o `.git` (salvo `REINSTALAR`). No `taskkill explorer`. No broadcast `WM_FONTCHANGE` al shell. En GUI, actualización git **siempre** pregunta (no `git reset` silencioso con `SI` en CheckForUpdates). `ConsultaTerceros.bat` usa lanzador VBS sin ventana CMD.

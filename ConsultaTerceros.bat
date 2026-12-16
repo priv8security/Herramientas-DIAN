@@ -2,6 +2,14 @@
 setlocal EnableExtensions
 pushd "%~dp0"
 
+if /I not "%~1"=="consola" if /I not "%~1"=="_sin_ventana" (
+    if exist "%~dp0App\VBS\ConsultaTerceros_lanzador.vbs" (
+        wscript.exe //nologo //B "%~dp0App\VBS\ConsultaTerceros_lanzador.vbs"
+        popd
+        exit /b 0
+    )
+)
+
 set "DIAN_ROOT=%CD%"
 set "DIAN_POWERSHELL=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 if not exist "%DIAN_POWERSHELL%" set "DIAN_POWERSHELL=powershell.exe"

@@ -47,23 +47,8 @@ function Copiar-FuentePerfilWindows {
 }
 
 function Notificar-CambioFuentesWindows {
-    try {
-        Add-Type @"
-using System;
-using System.Runtime.InteropServices;
-public class DianNotificarFuentes {
-    [DllImport("user32.dll", CharSet=CharSet.Auto)]
-    public static extern IntPtr SendMessageTimeout(
-        IntPtr hWnd, int Msg, IntPtr wParam, string lParam,
-        int fuFlags, int uTimeout, out IntPtr lpdwResult);
-}
-"@ -ErrorAction Stop
-        $oNulo = [IntPtr]::Zero
-        [void][DianNotificarFuentes]::SendMessageTimeout(
-            [IntPtr]0xffff, 0x001D, [IntPtr]::Zero, "Font capture", 0, 2000, [ref]$oNulo)
-    } catch {
-        # Sin notificación al shell no impide usar la fuente por ruta en tkinter.
-    }
+    # No broadcast WM_FONTCHANGE a todas las ventanas: refresca el Explorador y cierra pestañas.
+    # La GUI carga la fuente desde App\fonts\ sin depender del shell.
 }
 
 function Instalar-FuentesInterfazGui {
