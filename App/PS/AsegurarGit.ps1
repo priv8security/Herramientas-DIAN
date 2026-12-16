@@ -5,6 +5,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "UtilidadesNativas.ps1")
+if ($ModoConsola) {
+    Maximizar-VentanaConsola
+}
 . (Join-Path $PSScriptRoot "_Rutas.ps1")
 
 $oInstall = Join-Path $PSScriptRoot "Install.ps1"

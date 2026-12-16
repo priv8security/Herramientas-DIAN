@@ -24,7 +24,7 @@ $oLinea = 'cd /d "' + $oDir + '" & call "' + $oBat + '" _run'
 
 $oProc = $null
 try {
-    $oProc = Start-Process -FilePath $oCmd -ArgumentList @("/c", $oLinea) -WorkingDirectory $oDir -Verb RunAs -Wait -PassThru -WindowStyle Normal -ErrorAction Stop
+    $oProc = Start-Process -FilePath $oCmd -ArgumentList @("/c", $oLinea) -WorkingDirectory $oDir -Verb RunAs -Wait -PassThru -WindowStyle Maximized -ErrorAction Stop
 } catch {
     Write-Host ""
     Write-Host "[ERROR] UAC cancelado o denegado." -ForegroundColor Red

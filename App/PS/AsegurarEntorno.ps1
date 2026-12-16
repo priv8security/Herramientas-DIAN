@@ -7,6 +7,9 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "_Rutas.ps1")
 . (Join-Path $PSScriptRoot "_ConfigEntorno.ps1")
 . (Join-Path $PSScriptRoot "UtilidadesNativas.ps1")
+if ($ModoConsola) {
+    Maximizar-VentanaConsola
+}
 $oRaiz = $script:DianRaiz
 $oRequirements = Join-Path $oRaiz "requirements.txt"
 # asegurar_entorno.cmd: solo en disco local (DIAN_PY/DIAN_PYW); no se versiona en git.

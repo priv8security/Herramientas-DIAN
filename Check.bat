@@ -2,6 +2,10 @@
 setlocal EnableExtensions
 pushd "%~dp0"
 
+call "%~dp0App\PS\Iniciar-ConsolaMaximizada.cmd" "%~f0" %*
+if errorlevel 2 exit /b 0
+if /I "%~1"=="__DIAN_MAX__" shift
+
 set "DIAN_ROOT=%CD%"
 set "PS_CHECK=%DIAN_ROOT%\App\PS\ComprobarEntorno.ps1"
 set "PS_UAC=%DIAN_ROOT%\App\PS\AbrirCheckElevado.ps1"

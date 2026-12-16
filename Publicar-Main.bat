@@ -2,6 +2,10 @@
 setlocal
 cd /d "%~dp0"
 
+call "%~dp0App\PS\Iniciar-ConsolaMaximizada.cmd" "%~f0" %*
+if errorlevel 2 exit /b 0
+if /I "%~1"=="__DIAN_MAX__" shift
+
 set "GIT=%SystemRoot%\System32\where.exe" git 2>nul
 if not exist "C:\Program Files\Git\cmd\git.exe" (
     echo No se encuentra Git. Instálalo o ajusta la ruta en este .bat.

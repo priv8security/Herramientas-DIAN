@@ -131,3 +131,24 @@ function Normalizar-CodigoSalidaProceso {
     if ($oCod -gt 255) { return ($oCod -band 0xFF) }
     return [int]$oCod
 }
+
+function Maximizar-VentanaConsola {
+    try {
+        if (-not ("DianConsolaMax" -as [type])) {
+            Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class DianConsolaMax {
+    [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+}
+"@ -ErrorAction Stop
+        }
+        $oHwnd = [DianConsolaMax]::GetConsoleWindow()
+        if ($oHwnd -ne [IntPtr]::Zero) {
+            [void][DianConsolaMax]::ShowWindow($oHwnd, 3)
+        }
+    } catch {
+        # Sin ventana de consola (Hidden, GUI, etc.).
+    }
+}

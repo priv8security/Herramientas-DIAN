@@ -2,6 +2,11 @@
 setlocal EnableDelayedExpansion
 cd /d "%~dp0"
 
+if /I not "%~1"=="__DIAN_MAX__" (
+    start "" /MAX "%ComSpec%" /c ""%~f0" __DIAN_MAX__"
+    exit /b 0
+)
+
 :: Lanzador: descarga Install.ps1 y lo ejecuta (permisos / Bypass). No forma parte del proyecto instalado.
 :: Al iniciar: solo debe quedar este archivo en la carpeta; el resto se borra.
 set "DIAN_RAW_BASE=https://raw.githubusercontent.com/priv8security/Herramientas-DIAN/refs/heads/main"

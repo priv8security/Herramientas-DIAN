@@ -2,6 +2,8 @@
 # Lo invoca Publicar-Main.bat antes de push. Con -Publicar incluye CheckForUpdates.txt.
 param([switch]$Publicar)
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "UtilidadesNativas.ps1")
+Maximizar-VentanaConsola
 . (Join-Path $PSScriptRoot "_Rutas.ps1")
 $oRaiz = $script:DianRaiz
 $oMsg = Join-Path $oRaiz "git-commit-msg.txt"

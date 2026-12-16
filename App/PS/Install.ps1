@@ -33,6 +33,25 @@ function Ruta-PowerShellWindows {
     return "powershell.exe"
 }
 
+function Maximizar-VentanaConsola {
+    try {
+        if (-not ("DianConsolaMax" -as [type])) {
+            Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class DianConsolaMax {
+    [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+}
+"@ -ErrorAction Stop
+        }
+        $oHwnd = [DianConsolaMax]::GetConsoleWindow()
+        if ($oHwnd -ne [IntPtr]::Zero) {
+            [void][DianConsolaMax]::ShowWindow($oHwnd, 3)
+        }
+    } catch { }
+}
+
 function Ruta-Certutil {
     $oExe = Join-Path $env:SystemRoot "System32\certutil.exe"
     if (Test-Path -LiteralPath $oExe) { return $oExe }
@@ -125,7 +144,7 @@ function Relanzar-ConBypassSiHaceFalta {
     $env:DIAN_INSTALAR_BYPASS = "1"
     $oPs = Ruta-PowerShellWindows
     $oArgs = @(
-        "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Normal",
+        "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Maximized",
         "-File", $PSCommandPath
     )
     if ($ModoConsola) { $oArgs += "-ModoConsola" }
@@ -495,6 +514,10 @@ function Sincronizar-ProyectoEnCarpeta {
 
 if (-not $PSBoundParameters.ContainsKey("ModoConsola")) {
     $ModoConsola = $true
+}
+
+if ($ModoConsola) {
+    Maximizar-VentanaConsola
 }
 
 if ($SoloGit) {

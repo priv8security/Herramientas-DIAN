@@ -1,5 +1,7 @@
 # Antes de publicar: respalda CheckForUpdates.txt local y escribe vX.Y.Z para GitHub.
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "UtilidadesNativas.ps1")
+Maximizar-VentanaConsola
 . (Join-Path $PSScriptRoot "_Rutas.ps1")
 $oRaiz = $script:DianRaiz
 $oArchivo = Join-Path $oRaiz "CheckForUpdates.txt"
