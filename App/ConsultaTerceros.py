@@ -658,7 +658,7 @@ def FormatearTextoEstadoBd(pInfo):
         f"Dígito de verificación: {oDv}\n"
         f"Razón social / nombre: {pInfo.get('razon_social') or '(vacío)'}\n"
         f"Estado: {pInfo.get('estado') or '(sin estado)'}\n"
-        f"Última modificación: {pInfo.get('fecha_modificacion') or '(sin fecha)'}\n\n"
+        f"Fecha consulta: {pInfo.get('fecha_modificacion') or '(sin fecha)'}\n\n"
         f"Sugerencia: {oSugerencias.get(oClave, oSugerencias['revisar_manual'])}"
     )
 
@@ -2252,7 +2252,6 @@ def MostrarMenuGui():
         "dv",
         "razon_social",
         "estado",
-        "fecha_creacion",
         "fecha_modificacion",
     )
     oColsBdAcciones = ("accion_editar", "accion_reconsultar", "accion_eliminar")
@@ -2262,8 +2261,7 @@ def MostrarMenuGui():
         "dv": "DV",
         "razon_social": "Razón social / nombre",
         "estado": "Estado",
-        "fecha_creacion": "Creado",
-        "fecha_modificacion": "Modificado",
+        "fecha_modificacion": "Fecha consulta",
         "accion_editar": "Editar NIT",
         "accion_reconsultar": "Reconsultar",
         "accion_eliminar": "Eliminar",
@@ -2272,9 +2270,8 @@ def MostrarMenuGui():
         "nit": 100,
         "dv": 40,
         "razon_social": 220,
-        "estado": 100,
-        "fecha_creacion": 118,
-        "fecha_modificacion": 118,
+        "estado": 88,
+        "fecha_modificacion": 128,
         "accion_editar": 72,
         "accion_reconsultar": 88,
         "accion_eliminar": 64,
@@ -2301,7 +2298,7 @@ def MostrarMenuGui():
             oColBd,
             width=oAnchosColsBd.get(oColBd, 100),
             minwidth=52 if oEsAccion else 56,
-            stretch=not oEsAccion,
+            stretch=(oColBd == "razon_social"),
             anchor=tk.CENTER if oEsAccion else tk.W,
         )
     oTreeBd.tag_configure("fila_accion", foreground="#1565c0")
