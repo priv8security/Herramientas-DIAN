@@ -21,6 +21,7 @@ from dian.mensaje_banner import (
     ObtenerBannerRemoto,
     ProgramarCargaBannerConReintentos,
     ReiniciarProgramacionBanner,
+    UrlMensajeDonacion,
 )
 from dian.consola import (
     HabilitarColorConsola,
@@ -1796,44 +1797,37 @@ def MostrarMenuGui():
     oContenidoBannerActivo = {"datos": None}
     oPendienteBanner = {"datos": None, "after_id": None}
 
-    def _VentanaListaParaBanner():
+    def _VentanaPuedeMostrarBanner():
         try:
-            if oVentana.state() == "withdrawn":
-                return False
+            return oVentana.state() != "withdrawn"
         except tk.TclError:
             return False
-        oVentana.update_idletasks()
-        return max(oVentana.winfo_width(), oVentana.winfo_reqwidth(), 200) > 120
 
     def _BannerPareceVisible():
         try:
-            return oMarcoDonacion.winfo_ismapped() and oMarcoDonacion.winfo_height() > 12
+            if not oMarcoDonacion.winfo_ismapped():
+                return False
+            if oMarcoDonacion.winfo_height() <= 12:
+                return False
+            return bool(oMarcoBannerContenido.winfo_children())
         except tk.TclError:
             return False
 
     def _PintarBannerEnPantalla(pContenido):
         if not pContenido:
             return False
-        if not _VentanaListaParaBanner():
+        if not _VentanaPuedeMostrarBanner():
             oPendienteBanner["datos"] = pContenido
             return False
+        oVentana.update_idletasks()
         if not ConstruirBannerEnMarco(
             oMarcoBannerContenido, pContenido, _AnchoUtilBanner()
         ):
             return False
         oContenidoBannerActivo["datos"] = pContenido
         oPendienteBanner["datos"] = None
-        if not oMarco.winfo_ismapped():
-            oMarco.pack(fill=tk.BOTH, expand=True)
-        try:
-            oMarcoDonacion.pack(side=tk.TOP, fill=tk.X, before=oMarco)
-        except tk.TclError:
-            oMarcoDonacion.pack(side=tk.TOP, fill=tk.X)
-        oVentana.update_idletasks()
-        if not getattr(oVentana, "_dian_banner_centro_hecho", False):
-            CentrarVentanaTk(oVentana)
-            oVentana._dian_banner_centro_hecho = True
         oMarcoDonacion.lift()
+        oVentana.update_idletasks()
         return _BannerPareceVisible()
 
     def _ProcesarBannerPendiente():
@@ -1858,15 +1852,28 @@ def MostrarMenuGui():
 
     def _AsegurarBannerVisible():
         if _BannerPareceVisible():
-            return
-        oDatos = oContenidoBannerActivo.get("datos") or oPendienteBanner.get("datos")
+            return True
+        oDatos = oPendienteBanner.get("datos") or oContenidoBannerActivo.get("datos")
         if oDatos and _PintarBannerEnPantalla(oDatos):
-            return
+            return True
         oRemoto = ObtenerBannerRemoto(
-            oDirectorio, oDirectorioApp, pTimeout=10, pReintentos=3
+            oDirectorio, oDirectorioApp, pTimeout=12, pReintentos=4
         )
         if oRemoto and _PintarBannerEnPantalla(oRemoto):
-            return
+            return True
+        oUrl = UrlMensajeDonacion(oDirectorio, oDirectorioApp)
+        if not oUrl:
+            RegistrarLog(
+                "Banner donación: falta DIAN_MENSAJE_DONACION_URL en .env",
+                "Banner donación",
+                "AVISO",
+            )
+        else:
+            RegistrarLog(
+                f"Banner donación: no se pudo cargar {oUrl}",
+                "Banner donación",
+                "AVISO",
+            )
         ReiniciarProgramacionBanner(oVentana)
         ProgramarCargaBannerConReintentos(
             oVentana,
@@ -1874,6 +1881,7 @@ def MostrarMenuGui():
             oDirectorio,
             oDirectorioApp,
         )
+        return _BannerPareceVisible()
 
     def _IniciarCargaBannerDonacion():
         ProgramarCargaBannerConReintentos(
@@ -1921,6 +1929,9 @@ def MostrarMenuGui():
         oVentana.deiconify()
         EnfocarVentanaTk(oVentana)
         _ProcesarBannerPendiente()
+        _AsegurarBannerVisible()
+        oVentana.after(800, _AsegurarBannerVisible)
+        oVentana.after(2500, _AsegurarBannerVisible)
         _ReintentarBannerSiNoVisible()
 
     oTitulo = tk.Label(oTabConsulta, text="Herramientas DIAN — Consulta terceros", font=("Segoe UI", 12, "bold"))
@@ -2971,10 +2982,10 @@ def MostrarMenuGui():
 
     oVentana.update_idletasks()
 
-    if not oMarco.winfo_ismapped():
-        oMarco.pack(fill=tk.BOTH, expand=True)
+    oMarcoDonacion.pack(side=tk.TOP, fill=tk.X)
+    oMarco.pack(fill=tk.BOTH, expand=True)
 
-    oVentana.after(100, _IniciarCargaBannerDonacion)
+    oVentana.after(50, _IniciarCargaBannerDonacion)
 
     def _TrasComprobarActualizacion():
         _ProcesarBannerPendiente()
