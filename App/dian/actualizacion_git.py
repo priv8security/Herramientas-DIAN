@@ -345,6 +345,34 @@ def RestaurarArchivosCliente(pRaiz, pRespaldos):
         except OSError:
             pass
 
+# Función para mover logs locales no versionados que impedirían git checkout
+
+def LiberarArchivosGeneradosQueBloqueanCheckout(pRaiz, pGit, pRef="FETCH_HEAD"):
+    oCode, oLista, _ = EjecutarGit(pGit, ["ls-tree", "-r", "--name-only", pRef], pRaiz)
+    if oCode != 0 or not oLista:
+        return
+    oRaiz = Path(pRaiz).resolve()
+    for oRel in oLista.splitlines():
+        oRel = oRel.strip()
+        if not oRel or not (oRel.startswith("Log/") and oRel.endswith(".log")):
+            continue
+        oCodeIdx, _, _ = EjecutarGit(pGit, ["ls-files", "--error-unmatch", oRel], pRaiz)
+        if oCodeIdx == 0:
+            continue
+        oRuta = oRaiz / oRel.replace("/", os_sep())
+        if not oRuta.is_file():
+            continue
+        oRespaldo = oRuta.with_name(oRuta.name + ".pre-actualizacion.bak")
+        try:
+            if oRespaldo.is_file():
+                oRespaldo.unlink()
+            oRuta.replace(oRespaldo)
+        except OSError:
+            try:
+                oRuta.unlink()
+            except OSError:
+                pass
+
 # Función para git fetch y comparar HEAD con el remoto
 
 def EjecutarFetchRemoto(pRaiz, pRepoUrl, pBranch, pGit):
@@ -398,6 +426,8 @@ def SincronizarConGit(pRaiz, pRepoUrl, pBranch, pGit, pAplicarCambios, pEsActual
 
     oRespaldos = RespaldarArchivosCliente(pRaiz, pEsActualizacion=pEsActualizacion)
     try:
+        if pEsActualizacion:
+            LiberarArchivosGeneradosQueBloqueanCheckout(pRaiz, pGit)
         oCode, _, oErr = EjecutarGit(pGit, ["checkout", "-B", pBranch, "FETCH_HEAD"], pRaiz)
         if oCode != 0:
             raise RuntimeError(oErr or "git checkout falló")

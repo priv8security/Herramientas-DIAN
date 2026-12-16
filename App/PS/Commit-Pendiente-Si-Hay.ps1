@@ -19,6 +19,10 @@ if (-not $Publicar) {
     $oExcluir += "CheckForUpdates.txt"
 }
 & $oGit reset HEAD -- @oExcluir 2>$null | Out-Null
+& $oGit reset HEAD -- "Log/*.log" 2>$null | Out-Null
+Get-ChildItem -LiteralPath (Join-Path $oRaiz "BK") -File -ErrorAction SilentlyContinue | ForEach-Object {
+    & $oGit reset HEAD -- ("BK/" + $_.Name) 2>$null | Out-Null
+}
 & $oGit diff --cached --quiet
 if ($LASTEXITCODE -eq 0) {
     Remove-Item -LiteralPath $oMsg -Force -ErrorAction SilentlyContinue

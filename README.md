@@ -147,8 +147,8 @@ Este repositorio es **autónomo** (no comparte código con otros proyectos de `h
 
 | Generado al usar / instalar | Dónde | En git |
 |-----------------------------|--------|--------|
-| Logs | `Log/*.log` | Sí (si existen) |
-| Respaldos Excel | `BK/` | Sí (si existen) |
+| Logs | `Log/*.log` | No (`.gitignore`) |
+| Respaldos Excel | `BK/` (salvo `.gitkeep`) | No (`.gitignore`) |
 | Base SQLite | `App/DB/TercerosDIAN.db` | Sí |
 | Rutas Python/Git | `App/PS/asegurar_entorno.cmd`, `App/PS/asegurar_git.cmd` | No (generados en Check/Install; `.gitignore`) |
 | Caché offline | `App/PS/CacheInstaladores/` | No (`.gitignore`) |

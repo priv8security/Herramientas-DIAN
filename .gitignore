@@ -23,3 +23,8 @@ App/PS/.checkforupdates_local.bak
 
 # PHP de hosting con tokens de Telegram (solo en servidor; edítalo en local y súbelo)
 Telegram.php
+
+# Logs y respaldos generados en cada PC
+Log/*.log
+BK/*
+!BK/.gitkeep
