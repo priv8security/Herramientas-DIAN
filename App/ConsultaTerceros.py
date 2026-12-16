@@ -2292,13 +2292,16 @@ def MostrarMenuGui():
         selectmode="browse",
         style="Bd.Treeview",
     )
+    oTreeBd.configure(displaycolumns=oColsBd)
+    oTreeBd.column("#0", width=0, minwidth=0, stretch=tk.NO)
     for oColBd in oColsBd:
         oEsAccion = oColBd in oColsBdAcciones
+        oTreeBd.heading(oColBd, text=oEtiquetasColsBd[oColBd])
         oTreeBd.column(
             oColBd,
             width=oAnchosColsBd.get(oColBd, 100),
-            minwidth=52 if oEsAccion else 48,
-            stretch=(oColBd == "razon_social"),
+            minwidth=52 if oEsAccion else 56,
+            stretch=not oEsAccion,
             anchor=tk.CENTER if oEsAccion else tk.W,
         )
     oTreeBd.tag_configure("fila_accion", foreground="#1565c0")
@@ -2422,6 +2425,10 @@ def MostrarMenuGui():
             )
             oTreeBd.insert("", tk.END, iid=oFila["nit"], values=oValores, tags=("fila_accion",))
         _ActualizarControlesPaginaBd(oTotalFiltradas)
+        try:
+            oTreeBd.xview_moveto(0)
+        except tk.TclError:
+            pass
 
     def _IrAPaginaBd(pPagina):
         oFiltradas = _FilasFiltradasBd()
@@ -2531,8 +2538,51 @@ def MostrarMenuGui():
             return None, ""
         oIndice = int(oColumna.lstrip("#")) - 1
         if oIndice < 0 or oIndice >= len(oColsBd):
-            return oFila, ""
+            return None, ""
         return oFila, oColsBd[oIndice]
+
+    def _TextoCeldaTablaBd(pFila, pColId):
+        if not pFila or not pColId or pColId not in oColsBd:
+            return ""
+        try:
+            oIndice = oColsBd.index(pColId)
+            oValores = oTreeBd.item(pFila, "values")
+            if oIndice >= len(oValores):
+                return ""
+            return str(oValores[oIndice])
+        except (tk.TclError, ValueError):
+            return ""
+
+    def _CopiarCeldaTablaBd(pFila, pColId):
+        oTexto = _TextoCeldaTablaBd(pFila, pColId).strip()
+        if not oTexto:
+            return
+        try:
+            oVentana.clipboard_clear()
+            oVentana.clipboard_append(oTexto)
+            oVentana.update_idletasks()
+        except tk.TclError:
+            pass
+
+    def _MenuContextualTablaBd(oEvento):
+        oFila, oColId = _ColumnaTreeEnEvento(oEvento)
+        if not oFila or not oColId:
+            return
+        oTreeBd.selection_set(oFila)
+        oTreeBd.focus(oFila)
+        oTexto = _TextoCeldaTablaBd(oFila, oColId)
+        oMenu = tk.Menu(oVentana, tearoff=0)
+        if oTexto.strip():
+            oMenu.add_command(
+                label="Copiar celda",
+                command=lambda: _CopiarCeldaTablaBd(oFila, oColId),
+            )
+        else:
+            oMenu.add_command(label="Copiar celda", state=tk.DISABLED)
+        try:
+            oMenu.tk_popup(oEvento.x_root, oEvento.y_root)
+        finally:
+            oMenu.grab_release()
 
     def AccionEditarNitBd(pNit=None):
         oNit = (pNit or "").strip() or _NitSeleccionadoEnTablaBd()
@@ -2660,6 +2710,7 @@ def MostrarMenuGui():
 
     oTreeBd.bind("<ButtonRelease-1>", _ClickCeldaAccionBd)
     oTreeBd.bind("<Double-1>", _DobleClickTablaBd)
+    oTreeBd.bind("<Button-3>", _MenuContextualTablaBd)
 
     oMarcoBotonesBd = tk.Frame(oTabBd)
     oMarcoBotonesBd.pack(fill=tk.X, pady=(8, 0))
