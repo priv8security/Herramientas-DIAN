@@ -2,9 +2,12 @@
 setlocal EnableExtensions
 pushd "%~dp0"
 
-call "%~dp0App\PS\Iniciar-ConsolaMaximizada.cmd" "%~f0" %*
-if errorlevel 2 exit /b 0
 if /I "%~1"=="__DIAN_MAX__" shift
+if /I "%~1"=="consola" if not defined DIAN_CONSOLA_MAX (
+    start "" /MAX "%ComSpec%" /c "set DIAN_CONSOLA_MAX=1& call "%~f0" __DIAN_MAX__ consola"
+    popd
+    exit /b 0
+)
 
 set "DIAN_ROOT=%CD%"
 set "DIAN_POWERSHELL=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
