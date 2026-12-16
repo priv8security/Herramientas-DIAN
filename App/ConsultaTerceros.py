@@ -2491,7 +2491,7 @@ def MostrarMenuGui():
             if oColBd == oOrdenTablaBd["columna"]:
                 oTexto += " ▼" if oOrdenTablaBd["desc"] else " ▲"
             oTreeBd.heading(oColBd, text=oTexto)
-        oTreeBd.heading(oColAccionesBd, text="Acciones (✎ ⟳ ✕)")
+        oTreeBd.heading(oColAccionesBd, text=oEtiquetasColsBd[oColAccionesBd])
 
     def _AlternarOrdenColumnaBd(pColumna):
         if pColumna not in oColsBdDatos:
@@ -2512,7 +2512,7 @@ def MostrarMenuGui():
             text=oEtiquetasColsBd[oColBd],
             command=lambda oC=oColBd: _AlternarOrdenColumnaBd(oC),
         )
-    oTreeBd.heading(oColAccionesBd, text="Acciones (✎ ⟳ ✕)")
+    oTreeBd.heading(oColAccionesBd, text=oEtiquetasColsBd[oColAccionesBd])
 
     def _TextoAccionesTablaBd():
         oIconos = {"editar": "✎", "reconsultar": "⟳", "borrar": "✕"}
@@ -2889,14 +2889,11 @@ def MostrarMenuGui():
     oMarcoBotonesBd = tk.Frame(oTabBd)
     oMarcoBotonesBd.pack(fill=tk.X, pady=(8, 0))
     _BotonAccion(oMarcoBotonesBd, "actualizar", "Actualizar lista", RefrescarTablaBd)
-    _BotonAccion(oMarcoBotonesBd, "detalle", "Ver detalle", AccionVerDetalleBd)
-    _BotonAccion(oMarcoBotonesBd, "editar", "Editar NIT", AccionEditarNitBd)
-    _BotonAccion(oMarcoBotonesBd, "reconsultar", "Reconsultar DIAN", AccionReconsultarSeleccionBd)
     _BotonAccion(
         oMarcoBotonesBd,
-        "borrar",
-        "Eliminar NIT",
-        AccionEliminarSeleccionBd,
+        "detalle",
+        "Ver detalle",
+        AccionVerDetalleBd,
         pPadx=(0, 0),
     )
 
